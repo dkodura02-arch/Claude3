@@ -38,11 +38,9 @@ Aufs Handy: Link öffnen. Auf dem iPhone in Safari **Teilen → Zum Home-Bildsch
 
 Die Schritt-für-Schritt-Anleitung steht in der App unter **Einstellungen** (Zahnrad oben rechts). Dort gibt es auch einen Button, der den Script-Code kopiert. Kurzfassung:
 
-1. Auf [script.google.com](https://script.google.com/home/projects/create) ein neues Projekt „Kochplaner“ anlegen und den Inhalt von [`apps-script/Code.gs`](apps-script/Code.gs) einfügen.
-2. **Projekteinstellungen → Script-Property** `PASSWORT` mit eurem Haushalts-Passwort anlegen.
-3. Die Funktion `einrichten` einmal ausführen und den Zugriff erlauben.
-4. **Bereitstellen → Neue Bereitstellung → Web-App** (Ausführen als: Ich, Zugriff: Jeder) und die URL kopieren.
-5. In der App unter Einstellungen die URL und das Passwort eintragen. Auf dem zweiten Handy genauso.
+1. Auf [script.google.com](https://script.google.com/home/projects/create) ein neues Projekt anlegen (am Handy in der Desktop-Ansicht des Browsers) und den Inhalt von [`apps-script/Code.gs`](apps-script/Code.gs) einfügen – die App hat dafür einen „Script-Code kopieren“-Knopf.
+2. **Bereitstellen → Neue Bereitstellung → Web-App** (Ausführen als: Ich, Zugriff: Jeder), den Zugriff autorisieren und die Web-App-URL kopieren.
+3. In der App unter Einstellungen die URL eintragen und ein Haushalts-Passwort ausdenken → Verbinden. Beim ersten Verbinden wird das Passwort im Script gespeichert; auf dem zweiten Handy dasselbe eingeben.
 
 Ohne Drive-Verbindung funktioniert die App auch, speichert dann aber nur auf dem einen Gerät.
 

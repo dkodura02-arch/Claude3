@@ -14,7 +14,8 @@ export class ApiError extends Error {
 
 const MESSAGES: Record<string, string> = {
   unauthorized: 'Falsches Haushalts-Passwort.',
-  no_password: 'Im Google-Script ist noch kein PASSWORT hinterlegt (Projekteinstellungen → Script-Properties).',
+  no_password: 'Im Google-Script ist noch kein Passwort festgelegt – bitte in den Einstellungen einmal auf „Verbinden“ tippen.',
+  password_too_short: 'Das Haushalts-Passwort braucht mindestens 4 Zeichen.',
   network: 'Keine Verbindung zum Google-Script. Seid ihr online, und ist die Web-App für „Jeder“ freigegeben?',
   bad_response: 'Das Google-Script antwortet nicht wie erwartet. Ist die URL die der Web-App (endet auf /exec)?',
   bad_url: 'Ungültiger Link.',

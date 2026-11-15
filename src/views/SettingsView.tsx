@@ -38,9 +38,15 @@ export function SettingsView() {
     setBusy(true);
     setResult(null);
     try {
-      const res = await callApi<{ folderUrl?: string }>(cfg, { op: 'ping' });
+      const res = await callApi<{ folderUrl?: string; passwordSet?: boolean }>(cfg, { op: 'ping' });
       store.setConfig(cfg);
-      setResult({ ok: true, text: 'Verbunden! Eure Daten werden jetzt in Google Drive gespeichert.', folderUrl: res.folderUrl });
+      setResult({
+        ok: true,
+        text: res.passwordSet
+          ? 'Verbunden! Euer Haushalts-Passwort ist jetzt festgelegt – auf dem zweiten Handy genau dasselbe eingeben.'
+          : 'Verbunden! Eure Daten werden jetzt in Google Drive gespeichert.',
+        folderUrl: res.folderUrl,
+      });
     } catch (e) {
       setResult({ ok: false, text: errorMessage(e) });
     } finally {
@@ -163,6 +169,7 @@ export function SettingsView() {
         <div className="field">
           <label htmlFor="spw">Haushalts-Passwort</label>
           <input id="spw" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <span className="hint">Beim allerersten Verbinden legt ihr das Passwort hier fest (mindestens 4 Zeichen). Danach gilt nur noch dieses.</span>
         </div>
         {result && (
           <div className={`notice ${result.ok ? 'ok' : 'err'}`}>
@@ -195,14 +202,11 @@ export function SettingsView() {
       </section>
 
       <details className="card collapse" open={!store.online}>
-        <summary>Anleitung: Google Drive einrichten (ca. 10 Minuten, am besten am Computer)</summary>
+        <summary>Anleitung: Google Drive einrichten (ca. 10 Minuten, geht auch am Handy)</summary>
         <div className="card-pad guide stack" style={{ paddingTop: 0 }}>
           <ol>
             <li>
-              Öffnet <a href="https://script.google.com/home/projects/create" target="_blank" rel="noreferrer">script.google.com</a> mit dem Google-Konto, in dessen Drive die Daten liegen sollen. Es öffnet sich ein neues Projekt – oben links auf „Unbenanntes Projekt“ klicken und in <strong>Kochplaner</strong> umbenennen.
-            </li>
-            <li>
-              Den Beispielcode im Editor komplett löschen, dann den Kochplaner-Code einfügen und speichern (Disketten-Symbol).
+              Hier auf <strong>Script-Code kopieren</strong> tippen.
               <div style={{ marginTop: 8 }}>
                 <button className="btn soft sm" onClick={() => copy(scriptCode, 'Script-Code kopiert')}>
                   <Copy size={14} /> Script-Code kopieren
@@ -210,15 +214,21 @@ export function SettingsView() {
               </div>
             </li>
             <li>
-              Links auf das Zahnrad <strong>Projekteinstellungen</strong> → ganz unten <strong>Script-Property hinzufügen</strong>: Property <code>PASSWORT</code>, Wert: euer Haushalts-Passwort → speichern.
+              Im Browser (Chrome oder Safari, nicht in der Drive-App){' '}
+              <a href="https://script.google.com/home/projects/create" target="_blank" rel="noreferrer">
+                script.google.com
+              </a>{' '}
+              öffnen, mit dem Google-Konto für die Daten. Am Handy die <strong>Desktop-Ansicht</strong> einschalten (Chrome: Menü ⋮ → „Desktopwebsite“, Safari: „aA“ bzw. „…“ → „Desktop-Website anfordern“).
             </li>
             <li>
-              Zurück zum Editor (Symbol <code>&lt; &gt;</code>). Oben in der Auswahlliste die Funktion <code>einrichten</code> wählen und auf <strong>Ausführen</strong> klicken. Google fragt nach Berechtigungen: Konto wählen → <strong>Erweitert</strong> → <strong>Zu Kochplaner wechseln (unsicher)</strong> → <strong>Zulassen</strong>. Die Warnung ist bei selbst geschriebenen Scripts normal.
+              Im Editor steht schon <code>function myFunction() {'{'} … {'}'}</code>. Hinter die letzte Klammer <code>{'}'}</code> tippen, einmal Enter (neue Zeile), dann lange drücken → <strong>Einfügen</strong>. Mit dem Disketten-Symbol speichern.
             </li>
             <li>
-              Oben rechts <strong>Bereitstellen</strong> → <strong>Neue Bereitstellung</strong> → beim Zahnrad „Typ auswählen“ <strong>Web-App</strong> wählen. Ausführen als: <strong>Ich</strong>, Zugriff: <strong>Jeder</strong> → Bereitstellen → die <strong>Web-App-URL</strong> kopieren (endet auf <code>/exec</code>).
+              Oben rechts <strong>Bereitstellen</strong> → <strong>Neue Bereitstellung</strong> → Zahnrad neben „Typ auswählen“ → <strong>Web-App</strong>. Bei Zugriff <strong>Jeder</strong> wählen → <strong>Bereitstellen</strong> → <strong>Zugriff autorisieren</strong> → Konto wählen → <strong>Erweitert</strong> → <strong>… wechseln (unsicher)</strong> → <strong>Zulassen</strong>. Die Warnung ist bei eigenen Scripts normal.
             </li>
-            <li>URL und Passwort oben eintragen → Verbinden. Auf dem zweiten Handy genauso (oder den „Link für Partner:in“ schicken).</li>
+            <li>
+              Bei <strong>Web-App-URL</strong> auf <strong>Kopieren</strong> tippen. Hier oben einfügen, ein Passwort ausdenken → <strong>Verbinden</strong>. Auf dem zweiten Handy: „Link für Partner:in“ schicken, dort nur das Passwort eingeben.
+            </li>
           </ol>
           <p className="hint" style={{ margin: 0 }}>
             Falls das Script später einmal aktualisiert werden muss: Code ersetzen → Bereitstellen → Bereitstellungen verwalten → Stift → Version „Neue Version“ → Bereitstellen. Die URL bleibt gleich.

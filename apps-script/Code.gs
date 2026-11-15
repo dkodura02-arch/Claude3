@@ -4,14 +4,16 @@
  * Dieses Script speichert Rezepte, Wochenpläne und Einkaufsliste als Datei im
  * Drive-Ordner "Kochplaner" und holt Rezeptseiten für den Link-Import ab.
  *
- * Einrichtung (Kurzfassung, ausführlich in der App unter Einstellungen):
- *  1. Projekteinstellungen (Zahnrad) → Script-Properties → Property "PASSWORT" anlegen
- *  2. Oben die Funktion "einrichten" auswählen → Ausführen → Zugriff erlauben
- *  3. Bereitstellen → Neue Bereitstellung → Web-App
- *     Ausführen als: Ich · Zugriff: Jeder → Bereitstellen → URL kopieren
+ * Einrichtung (ausführlich in der App unter Einstellungen):
+ *  1. Diesen Code in ein neues Apps-Script-Projekt einfügen und speichern
+ *  2. Bereitstellen → Neue Bereitstellung → Web-App
+ *     Ausführen als: Ich · Zugriff: Jeder → Bereitstellen → Zugriff autorisieren → URL kopieren
+ *  3. In der App URL + Haushalts-Passwort eintragen. Beim ersten Verbinden wird das
+ *     Passwort hier gespeichert (Script-Property "PASSWORT"); danach gilt nur noch dieses.
  */
 
-var APP_VERSION = 1;
+var APP_VERSION = 2;
+var MIN_PASSWORD_LENGTH = 4;
 var FOLDER_NAME = 'Kochplaner';
 var DATA_FILE = 'kochplaner-daten.json';
 var IMAGE_FOLDER = 'Bilder';
@@ -31,7 +33,7 @@ function einrichten() {
   Logger.log(
     pw
       ? 'Fertig! Jetzt unter "Bereitstellen" die Web-App bereitstellen.'
-      : 'Achtung: Es ist noch kein PASSWORT gesetzt (Projekteinstellungen → Script-Properties).'
+      : 'Fertig! Das Passwort legt ihr beim ersten Verbinden in der App fest.'
   );
 }
 
@@ -46,8 +48,29 @@ function doPost(e) {
   } catch (err) {
     return json_({ ok: false, error: 'bad_request' });
   }
-  var expected = PropertiesService.getScriptProperties().getProperty('PASSWORT');
-  if (!expected) return json_({ ok: false, error: 'no_password' });
+  var props = PropertiesService.getScriptProperties();
+  var expected = props.getProperty('PASSWORT');
+  var passwordSet = false;
+  if (!expected) {
+    // The very first connection from the app chooses the household password.
+    // (The web-app URL is long and random, so nobody else can get there first.)
+    if (!req || req.op !== 'ping') return json_({ ok: false, error: 'no_password' });
+    if (typeof req.password !== 'string' || req.password.length < MIN_PASSWORD_LENGTH) {
+      return json_({ ok: false, error: 'password_too_short' });
+    }
+    var lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      expected = props.getProperty('PASSWORT');
+      if (!expected) {
+        props.setProperty('PASSWORT', req.password);
+        expected = req.password;
+        passwordSet = true;
+      }
+    } finally {
+      lock.releaseLock();
+    }
+  }
   if (!req || typeof req.password !== 'string' || !safeEqual_(req.password, expected)) {
     Utilities.sleep(1000);
     return json_({ ok: false, error: 'unauthorized' });
@@ -55,7 +78,7 @@ function doPost(e) {
   try {
     switch (req.op) {
       case 'ping':
-        return json_({ ok: true, version: APP_VERSION, folderUrl: folder_().getUrl() });
+        return json_({ ok: true, version: APP_VERSION, folderUrl: folder_().getUrl(), passwordSet: passwordSet });
       case 'sync':
         return json_(sync_(req));
       case 'upload':

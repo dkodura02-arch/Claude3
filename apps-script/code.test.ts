@@ -10,10 +10,22 @@ function post(body: Record<string, unknown>, password = 'geheim') {
 beforeEach(load);
 
 describe('Code.gs', () => {
-  it('rejects wrong passwords and missing configuration', () => {
+  it('rejects wrong passwords', () => {
     expect(post({ op: 'ping' }, 'falsch')).toEqual({ ok: false, error: 'unauthorized' });
+  });
+
+  it('lets the first connection from the app choose the password', () => {
     props.delete('PASSWORT');
-    expect(post({ op: 'ping' })).toEqual({ ok: false, error: 'no_password' });
+    expect(post({ op: 'sync', since: 0, changes: [] }, 'egal')).toEqual({ ok: false, error: 'no_password' });
+    expect(post({ op: 'ping' }, 'abc')).toEqual({ ok: false, error: 'password_too_short' });
+    expect(props.has('PASSWORT')).toBe(false);
+
+    expect(post({ op: 'ping' }, 'Kochtopf')).toMatchObject({ ok: true, passwordSet: true });
+    expect(props.get('PASSWORT')).toBe('Kochtopf');
+    // from now on only that password works, and it can't be taken over
+    expect(post({ op: 'ping' }, 'Kochtopf')).toMatchObject({ ok: true, passwordSet: false });
+    expect(post({ op: 'ping' }, 'anderes')).toEqual({ ok: false, error: 'unauthorized' });
+    expect(props.get('PASSWORT')).toBe('Kochtopf');
   });
 
   it('creates the Drive folder on first use', () => {
