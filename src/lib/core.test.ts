@@ -5,6 +5,7 @@ import { pickBig, pickSmall, shuffleWeek, type ShuffleContext } from './shuffle'
 import { addWeeks, planningWeek, weekMonth } from './dates';
 import { guessCarb, parseDuration, parseRecipeHtml, parseRecipeText } from './importer';
 import { MONTHS_SHORT } from './labels';
+import { isConfigured, normalizeScriptUrl } from './api';
 import type { Carb, Recipe, WeekPlan } from './types';
 
 function seededRng(seed = 1) {
@@ -333,5 +334,27 @@ describe('fixes from the first walkthrough', () => {
     // season bonus x3 vs. variety penalty x0.25 -> roughly 43 % instead of 75 %
     expect(same).toBeLessThan(110);
     expect(same).toBeGreaterThan(40);
+  });
+});
+
+describe('web-app URL check', () => {
+  const ok = 'https://script.google.com/macros/s/AKfycbx1234567890abcdefghijklmnop_-XYZ/exec';
+  it('accepts the web-app URL, also with text around it', () => {
+    expect(normalizeScriptUrl(ok)).toEqual({ url: ok });
+    expect(normalizeScriptUrl(`  Web-App: ${ok}  `)).toEqual({ url: ok });
+    expect(normalizeScriptUrl(`${ok}?foo=1`)).toEqual({ url: ok });
+    expect(normalizeScriptUrl('AKfycbx1234567890abcdefghijklmnop_-XYZ')).toEqual({ url: ok });
+  });
+  it('explains what was pasted instead', () => {
+    const err = (s: string) => ('error' in normalizeScriptUrl(s) ? (normalizeScriptUrl(s) as { error: string }).error : '');
+    expect(err('https://script.googleusercontent.com/macros/echo?user_content_key=abc&lib=xyz')).toMatch(/Weiterleitung/);
+    expect(err('https://script.google.com/home/projects/1AbC/edit')).toMatch(/Editors/);
+    expect(err('https://script.google.com/u/1/home/projects/1AbC/edit')).toMatch(/Editors/);
+    expect(err('https://script.google.com/macros/s/AKfycbx1234567890abcdef/dev')).toMatch(/Test-Adresse/);
+    expect(err('hallo')).toMatch(/nicht wie eine Web-App-URL/);
+  });
+  it('only treats real web-app URLs as configured', () => {
+    expect(isConfigured({ url: ok, password: 'x' })).toBe(true);
+    expect(isConfigured({ url: 'https://script.googleusercontent.com/macros/echo?x=1', password: 'x' })).toBe(false);
   });
 });

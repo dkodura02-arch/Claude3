@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { CheckCircle2, Cloud, Copy, Download, HardDrive, Link2, Loader2, RefreshCw, Trash2, Type, Upload } from 'lucide-react';
 import { useApp } from '../AppState';
-import { callApi, errorMessage } from '../lib/api';
+import { ApiError, callApi, errorMessage, normalizeScriptUrl, probeWebApp } from '../lib/api';
 import { useStoreVersion } from '../lib/hooks';
 import { store } from '../lib/store';
 import { getFontSize, setFontSize, type FontSize } from '../lib/prefs';
@@ -27,11 +27,13 @@ export function SettingsView() {
   const missing = missingStarterCount({ includeDeleted: true });
 
   const connect = async () => {
-    const cfg = { url: url.trim(), password };
-    if (!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(cfg.url)) {
-      setResult({ ok: false, text: 'Die URL muss mit https://script.google.com/ beginnen.' });
+    const checked = normalizeScriptUrl(url);
+    if ('error' in checked) {
+      setResult({ ok: false, text: checked.error });
       return;
     }
+    setUrl(checked.url);
+    const cfg = { url: checked.url, password };
     if (!cfg.password) {
       setResult({ ok: false, text: 'Bitte das Haushalts-Passwort eingeben.' });
       return;
@@ -49,7 +51,18 @@ export function SettingsView() {
         folderUrl: res.folderUrl,
       });
     } catch (e) {
-      setResult({ ok: false, text: errorMessage(e) });
+      if (e instanceof ApiError && e.code === 'network') {
+        // tell apart "nothing answers there" from "the script answers, but the request from the app got lost"
+        const reachable = await probeWebApp(cfg.url);
+        setResult({
+          ok: false,
+          text: reachable
+            ? 'Das Script ist unter dieser Adresse erreichbar, aber die Anfrage der App kam nicht an. Bitte noch einmal „Verbinden“ tippen; klappt es wieder nicht, einen Screenshot von dieser Meldung schicken.'
+            : 'Unter dieser Adresse antwortet kein Kochplaner-Script. Ist es die Web-App-URL aus „Bereitstellen → Bereitstellungen verwalten“, und steht der Zugriff auf „Jeder“?',
+        });
+      } else {
+        setResult({ ok: false, text: errorMessage(e) });
+      }
     } finally {
       setBusy(false);
     }

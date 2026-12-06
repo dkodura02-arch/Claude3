@@ -56,6 +56,45 @@ export async function callApi<T = Record<string, unknown>>(cfg: ApiConfig, body:
   return json as T;
 }
 
+const WEB_APP_URL = /^https:\/\/script\.google\.com\/(?:a\/macros\/[^/\s]+|macros)\/s\/[A-Za-z0-9_-]+\/exec$/;
+const WHERE_TO_COPY =
+  'Bitte im Script oben „Bereitstellen“ → „Bereitstellungen verwalten“ öffnen und dort bei „Web-App“ die URL kopieren. Sie beginnt mit https://script.google.com/macros/s/ und endet auf /exec.';
+
+/**
+ * Turns whatever was pasted into the web-app URL, or explains what was pasted instead
+ * (editor address, the googleusercontent address after the redirect, the /dev test URL, …).
+ */
+export function normalizeScriptUrl(input: string): { url: string } | { error: string } {
+  const s = input.trim();
+  if (!s) return { error: 'Bitte die Web-App-URL einfügen.' };
+  const m = s.match(/https:\/\/script\.google\.com\/(?:a\/macros\/[^/\s]+|macros)\/s\/([A-Za-z0-9_-]+)\/(exec|dev)\b/);
+  if (m) {
+    if (m[2] === 'dev') return { error: `Das ist die Test-Adresse (endet auf /dev), die nur im eigenen Google-Konto funktioniert. ${WHERE_TO_COPY}` };
+    return { url: m[0] };
+  }
+  if (/googleusercontent\.com/i.test(s)) {
+    return { error: `Das ist die Adresse aus der Browserzeile nach der Weiterleitung (…googleusercontent.com…), nicht die Web-App-URL. ${WHERE_TO_COPY}` };
+  }
+  if (/script\.google\.com\/(?:u\/\d+\/)?home|\/edit\b|\/projects\//i.test(s)) {
+    return { error: `Das ist die Adresse des Script-Editors, nicht die der Web-App. ${WHERE_TO_COPY}` };
+  }
+  // only the deployment ID was copied ("AKfycb…")
+  const id = s.match(/^AKfy[A-Za-z0-9_-]{20,}$/);
+  if (id) return { url: `https://script.google.com/macros/s/${id[0]}/exec` };
+  return { error: `Das sieht nicht wie eine Web-App-URL aus. ${WHERE_TO_COPY}` };
+}
+
 export function isConfigured(cfg: ApiConfig | null): cfg is ApiConfig {
-  return !!cfg && /^https:\/\/script\.google(usercontent)?\.com\//.test(cfg.url) && !!cfg.password;
+  return !!cfg && WEB_APP_URL.test(cfg.url) && !!cfg.password;
+}
+
+/** After a failed connect: is the web app reachable at all (doGet answers without a password)? */
+export async function probeWebApp(url: string): Promise<boolean> {
+  try {
+    const res = await fetch(url, { redirect: 'follow' });
+    const json = (await res.json()) as { app?: string };
+    return json.app === 'kochplaner';
+  } catch {
+    return false;
+  }
 }
