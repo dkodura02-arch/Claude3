@@ -6,7 +6,8 @@ import { useStoreVersion } from '../lib/hooks';
 import { store } from '../lib/store';
 import { getFontSize, setFontSize, type FontSize } from '../lib/prefs';
 import { addStarterRecipes, missingStarterCount } from '../lib/samples';
-import scriptCode from '../../apps-script/Code.gs?raw';
+// one-line version: survives the phone editor, which pastes as if typing (see scripts/build-script.mjs)
+import scriptCode from '../../apps-script/Code.min.gs?raw';
 
 function hashParam(name: string): string {
   const q = location.hash.split('?')[1] ?? '';
@@ -221,7 +222,7 @@ export function SettingsView() {
               öffnen, mit dem Google-Konto für die Daten. Am Handy die <strong>Desktop-Ansicht</strong> einschalten (Chrome: Menü ⋮ → „Desktopwebsite“, Safari: „aA“ bzw. „…“ → „Desktop-Website anfordern“).
             </li>
             <li>
-              Im Editor steht schon <code>function myFunction() {'{'} … {'}'}</code>. Hinter die letzte Klammer <code>{'}'}</code> tippen, einmal Enter (neue Zeile), dann lange drücken → <strong>Einfügen</strong>. Mit dem Disketten-Symbol speichern.
+              Im Editor steht schon <code>function myFunction() {'{'} … {'}'}</code>. Hinter die letzte Klammer <code>{'}'}</code> tippen, einmal Enter (neue Zeile), dann lange drücken → <strong>Einfügen</strong>. Der Code ist <strong>eine einzige lange Zeile</strong> – das ist Absicht. Mit dem Disketten-Symbol speichern; oben darf danach nicht „Nicht gespeicherte Änderungen“ stehen bleiben.
             </li>
             <li>
               Oben rechts <strong>Bereitstellen</strong> → <strong>Neue Bereitstellung</strong> → Zahnrad neben „Typ auswählen“ → <strong>Web-App</strong>. Bei Zugriff <strong>Jeder</strong> wählen → <strong>Bereitstellen</strong> → <strong>Zugriff autorisieren</strong> → Konto wählen → <strong>Erweitert</strong> → <strong>… wechseln (unsicher)</strong> → <strong>Zulassen</strong>. Die Warnung ist bei eigenen Scripts normal.

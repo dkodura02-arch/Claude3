@@ -118,7 +118,7 @@ export let props: Map<string, string>;
 export let fetchResponses: Map<string, { code: number; text?: string; blob?: MockBlob }>;
 export let api: Record<string, (...args: unknown[]) => unknown>;
 
-export function load() {
+export function load(file: 'Code.gs' | 'Code.min.gs' = 'Code.gs') {
   idCounter = 0;
   const root = new MockFolder('root');
   drive = { root, files: new Map(), folders: new Map([[root.id, root]]) };
@@ -173,7 +173,7 @@ export function load() {
     },
   };
   vm.createContext(sandbox);
-  const code = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'Code.gs'), 'utf8');
+  const code = readFileSync(join(dirname(fileURLToPath(import.meta.url)), file), 'utf8');
   vm.runInContext(code, sandbox);
   api = sandbox as typeof api;
 }

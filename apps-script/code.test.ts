@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { api, drive, fetchResponses, load, MockBlob, props } from './mock';
 
@@ -7,9 +9,10 @@ function post(body: Record<string, unknown>, password = 'geheim') {
   return JSON.parse(out.content);
 }
 
-beforeEach(load);
+// The readable source and the one-line version people paste on their phone must behave the same
+describe.each(['Code.gs', 'Code.min.gs'] as const)('%s', (file) => {
+  beforeEach(() => load(file));
 
-describe('Code.gs', () => {
   it('rejects wrong passwords', () => {
     expect(post({ op: 'ping' }, 'falsch')).toEqual({ ok: false, error: 'unauthorized' });
   });
@@ -101,5 +104,23 @@ describe('Code.gs', () => {
     expect(post({ op: 'quatsch' }).error).toBe('unknown_op');
     const out = api.doPost({ postData: { contents: '{nope' } }) as { content: string };
     expect(JSON.parse(out.content).error).toBe('bad_request');
+  });
+});
+
+describe('Code.min.gs', () => {
+  const min = () => readFileSync(new URL('./Code.min.gs', import.meta.url), 'utf8');
+
+  it('is one line without comments, so a phone paste cannot break it', () => {
+    expect(min()).not.toContain('\n');
+    // no JSDoc block ("/**" makes the editor add " * " to every following line)
+    expect(min()).not.toContain('/**');
+    expect(min()).not.toContain('Kochplaner – Speicher');
+    expect(min().startsWith('var APP_VERSION')).toBe(true);
+  });
+
+  it('is up to date with Code.gs (npm run build:script)', () => {
+    const before = min();
+    execFileSync('node', [new URL('../scripts/build-script.mjs', import.meta.url).pathname]);
+    expect(min()).toBe(before);
   });
 });

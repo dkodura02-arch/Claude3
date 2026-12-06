@@ -38,7 +38,7 @@ Aufs Handy: Link öffnen. Auf dem iPhone in Safari **Teilen → Zum Home-Bildsch
 
 Die Schritt-für-Schritt-Anleitung steht in der App unter **Einstellungen** (Zahnrad oben rechts). Dort gibt es auch einen Button, der den Script-Code kopiert. Kurzfassung:
 
-1. Auf [script.google.com](https://script.google.com/home/projects/create) ein neues Projekt anlegen (am Handy in der Desktop-Ansicht des Browsers) und den Inhalt von [`apps-script/Code.gs`](apps-script/Code.gs) einfügen – die App hat dafür einen „Script-Code kopieren“-Knopf.
+1. Auf [script.google.com](https://script.google.com/home/projects/create) ein neues Projekt anlegen (am Handy in der Desktop-Ansicht des Browsers) und den Inhalt von [`apps-script/Code.min.gs`](apps-script/Code.min.gs) einfügen – die App hat dafür einen „Script-Code kopieren“-Knopf. Das ist die einzeilige Fassung von `Code.gs` (`npm run build:script`): Am Handy fügt der Script-Editor Text wie getippt ein, rückt jede Zeile weiter ein und ergänzt Kommentarzeichen – mehrzeiliger Code kommt dabei kaputt an.
 2. **Bereitstellen → Neue Bereitstellung → Web-App** (Ausführen als: Ich, Zugriff: Jeder), den Zugriff autorisieren und die Web-App-URL kopieren.
 3. In der App unter Einstellungen die URL eintragen und ein Haushalts-Passwort ausdenken → Verbinden. Beim ersten Verbinden wird das Passwort im Script gespeichert; auf dem zweiten Handy dasselbe eingeben.
 
