@@ -1,137 +1,184 @@
-import { useMemo, useState } from 'react';
-import { Check, ChevronRight, Plus, RotateCcw, Share2, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Check, ChevronRight, Plus, Share2, ShoppingBasket, Trash2 } from 'lucide-react';
 import { navigate, useApp } from '../AppState';
-import { isoWeekNumber, weekMonth, weekRangeLabel } from '../lib/dates';
-import { uid, useCollection } from '../lib/hooks';
-import { aggregate, CATEGORY_LABELS, CATEGORY_ORDER, matchesPantry, type AggregatedItem } from '../lib/ingredients';
+import { MissingHint } from '../components/MissingHint';
+import { PickRow } from '../components/Picks';
+import { PortionStepper } from '../components/Portions';
+import { Segmented } from '../components/ui';
+import { WeekSwitch } from '../components/WeekSwitch';
+import { currentWeek, weekMonth } from '../lib/dates';
+import { uid, useCollection, useStoreVersion } from '../lib/hooks';
+import { CATEGORY_LABELS, CATEGORY_ORDER } from '../lib/ingredients';
+import { withServings } from '../lib/portions';
 import { produceInSeason } from '../lib/season';
+import { atHome, dishesToShop, dishItems, FLEX_KEY, isUntouched, listRows, pickState, removeRows, setChecked, setPicks, slotOf, type Dish, type ListRow } from '../lib/shopping';
 import { isVegetable } from '../lib/shuffle';
 import { store } from '../lib/store';
-import type { Recipe } from '../lib/types';
+import type { ShopItem } from '../lib/types';
 
-interface Row {
-  id: string;
-  name: string;
-  amount?: string;
-  from?: string;
-  hint?: string;
-  checked: boolean;
-  toggle: () => void;
-  remove?: () => void;
-}
-
-const BASICS = /^(salz|pfeffer|salz und pfeffer|salz & pfeffer|wasser|öl|olivenöl|rapsöl|sonnenblumenöl|pflanzenöl|zucker)$/i;
+type Tab = 'auswahl' | 'liste';
 
 export function ShoppingView() {
-  const { week, showToast } = useApp();
-  const recipes = useCollection('recipes');
+  useStoreVersion();
+  return store.ready ? <Shopping /> : null;
+}
+
+function Shopping() {
   const plans = useCollection('plans');
-  const pantryDocs = useCollection('pantry');
-  useCollection('shopcheck');
-  useCollection('shopitem');
-  const [text, setText] = useState('');
-  const month = weekMonth(week);
-
-  const plan = plans.find((p) => p.week === week);
-  const dishes = useMemo(() => {
-    const byId = new Map(recipes.map((r) => [r.id, r]));
-    return [plan?.big, plan?.small].map((id) => (id ? byId.get(id) : undefined)).filter((r): r is Recipe => !!r);
-  }, [recipes, plan?.big, plan?.small]);
-  const pantry = pantryDocs.map((p) => p.name);
-
-  const checkId = (key: string) => `${week}|${key}`;
-  const isChecked = (key: string) => !!store.get('shopcheck', checkId(key))?.checked;
-  const toggle = (key: string) => {
-    if (isChecked(key)) store.remove('shopcheck', checkId(key));
-    else store.put('shopcheck', checkId(key), { checked: true });
+  const recipes = useCollection('recipes');
+  const { open, done } = listRows(store.entries('shoppick'), plans, recipes);
+  const own = store.entries('shopitem').sort(([, a], [, b]) => a.createdAt - b.createdAt);
+  const count = open.length + own.filter(([, o]) => !o.checked).length;
+  // in the shop: straight to the list; at home with an empty list: straight to picking
+  const [tab, setTab] = useState<Tab>(count ? 'liste' : 'auswahl');
+  const show = (t: Tab) => {
+    setTab(t);
+    window.scrollTo(0, 0);
   };
 
-  const items = useMemo(
-    () => aggregate(dishes.map((r) => ({ ingredients: r.ingredients, from: r.title }))),
-    [dishes],
+  return (
+    <div className="page">
+      <Segmented
+        value={tab}
+        onChange={show}
+        options={[
+          { id: 'auswahl', label: 'Auswählen' },
+          { id: 'liste', label: count ? `Einkaufsliste (${count})` : 'Einkaufsliste' },
+        ]}
+      />
+      {tab === 'auswahl' ? <Choose count={count} onDone={() => show('liste')} /> : <List open={open} done={done} own={own} onChoose={() => show('auswahl')} />}
+    </div>
   );
-  const toRow = (it: AggregatedItem): Row => ({
-    id: it.key,
-    name: it.name,
-    amount: it.amounts.join(' + ') || undefined,
-    from: dishes.length > 1 ? it.sources.join(' · ') : undefined,
-    checked: isChecked(it.key),
-    toggle: () => toggle(it.key),
-  });
+}
 
-  const atHome = items.filter((it) => pantry.some((p) => matchesPantry(it.name, p)));
-  const basics = items.filter((it) => !atHome.includes(it) && BASICS.test(it.name.trim()));
-  const toBuy = items.filter((it) => !atHome.includes(it) && !basics.includes(it));
+function useDishes(): Dish[] {
+  const { week } = useApp();
+  return dishesToShop(week, useCollection('plans'), useCollection('recipes'));
+}
 
-  const flexRows: Row[] = dishes
-    .filter((r) => r.flexVeg)
-    .map((r) => {
-      const key = `flex-${r.id}`;
-      const vegAtHome = pantry.filter(isVegetable);
-      const seasonal = produceInSeason(month, 'gemuese')
-        .sort((a, b) => Number(!!b.strict) - Number(!!a.strict))
-        .slice(0, 5)
-        .map((p) => p.name);
-      return {
-        id: key,
-        name: 'Gemüse nach Wahl',
-        amount: r.flexVeg?.amount,
-        from: r.title,
-        hint: vegAtHome.length ? `Habt ihr da: ${vegAtHome.join(', ')}` : `Saison: ${seasonal.join(', ')}`,
-        checked: isChecked(key),
-        toggle: () => toggle(key),
-      };
-    });
+/** What could go into "vegetables of your choice" */
+function useFlexHint() {
+  const { week } = useApp();
+  const vegetables = useCollection('pantry').map((p) => p.name).filter(isVegetable);
+  if (vegetables.length) return `ihr habt: ${vegetables.join(', ')}`;
+  const seasonal = produceInSeason(weekMonth(week), 'gemuese').sort((a, b) => Number(!!b.strict) - Number(!!a.strict));
+  return `Saison: ${seasonal.slice(0, 5).map((p) => p.name).join(', ')}`;
+}
 
-  const manualRows: Row[] = store
-    .entries('shopitem')
-    .sort(([, a], [, b]) => a.createdAt - b.createdAt)
-    .map(([id, m]) => {
-      return {
-        id: `m-${id}`,
-        name: m.text,
-        checked: m.checked,
-        toggle: () => store.put('shopitem', id, { ...m, checked: !m.checked }),
-        remove: () => store.remove('shopitem', id),
-      };
-    });
+// ---------- Auswählen ----------
 
-  const groups = CATEGORY_ORDER.map((cat) => ({
-    cat,
-    rows: [...(cat === 'gemuese' ? flexRows : []), ...toBuy.filter((i) => i.category === cat).map(toRow)],
-  })).filter((g) => g.rows.length);
+function Choose({ count, onDone }: { count: number; onDone: () => void }) {
+  const { week, setWeek } = useApp();
+  const dishes = useDishes();
+  return (
+    <>
+      <WeekSwitch week={week} setWeek={setWeek} />
+      {dishes.length === 0 ? (
+        <div className="card empty">
+          <div className="big-emoji">🛒</div>
+          <h2>Noch nichts geplant</h2>
+          <p>Würfelt zuerst eure Woche. Danach tippt ihr hier an, was ihr dafür kaufen müsst.</p>
+          <button className="btn primary" onClick={() => navigate({ name: 'woche' })}>
+            Zur Woche
+          </button>
+        </div>
+      ) : (
+        <>
+          <p className="hint" style={{ margin: 0 }}>
+            Tippt an, was ihr kaufen müsst. <strong>Nur das</strong> kommt auf die Einkaufsliste.
+          </p>
+          {dishes.map((d) => (
+            <DishCard key={`${d.week}|${d.recipe.id}`} dish={d} note={dishes.some((o) => o.week !== week) ? (d.week === week ? 'nächste Woche' : 'dieses Wochenende') : undefined} />
+          ))}
+        </>
+      )}
+      {count > 0 && (
+        <div className="sticky-actions">
+          <button className="btn primary lg" onClick={onDone}>
+            <ShoppingBasket size={20} /> Zur Einkaufsliste ({count})
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
 
-  const allRows = [...groups.flatMap((g) => g.rows), ...manualRows];
-  const open = allRows.filter((r) => !r.checked);
-  const done = allRows.filter((r) => r.checked);
+function DishCard({ dish, note }: { dish: Dish; note?: string }) {
+  const pantry = useCollection('pantry').map((p) => p.name);
+  const plan = useCollection('plans').find((p) => p.week === dish.week)!;
+  const slot = slotOf(plan, dish.recipe.id)!;
+  const flexHint = useFlexHint();
+  const items = dishItems(dish).map((it) => ({ ...it, home: it.key === FLEX_KEY ? { same: false, hint: flexHint } : atHome(it, pantry) }));
+  const needed = items.filter((it) => !it.home.same);
+  const allPicked = needed.length > 0 && needed.every((it) => pickState(dish, it.key) !== 'none');
 
-  const addManual = () => {
+  return (
+    <section className="card">
+      <div className="pick-head">
+        <div>
+          <span className={`slot-kind ${slot}`}>{slot === 'big' ? 'Big Batch' : 'Small Batch'}</span>
+          {note && <span className="slot-when"> · {note}</span>}
+          <button className="pick-title" onClick={() => navigate({ name: 'rezept', id: dish.recipe.id })}>
+            {dish.recipe.title}
+          </button>
+        </div>
+        <div className="row wrap" style={{ justifyContent: 'space-between' }}>
+          <PortionStepper
+            value={dish.servings}
+            onChange={(n) => store.put('plans', plan.week, withServings(plan, slot, n))}
+            label={`Portionen ${dish.recipe.title}`}
+          />
+          {needed.length > 0 && (
+            <button
+              className="btn soft"
+              onClick={() => (allPicked ? setPicks(dish, items.map((it) => it.key), false) : setPicks(dish, needed.map((it) => it.key), true))}
+            >
+              {allPicked ? 'Keine' : 'Alle'}
+            </button>
+          )}
+        </div>
+        <MissingHint recipe={dish.recipe} />
+      </div>
+      {items.map((it) => (
+        <PickRow key={it.key} dish={dish} item={it} hint={it.home.hint} />
+      ))}
+      {items.length === 0 && <p className="muted small card-pad" style={{ margin: 0 }}>Bei diesem Rezept sind keine Zutaten eingetragen.</p>}
+    </section>
+  );
+}
+
+// ---------- Einkaufsliste ----------
+
+function List({ open, done, own, onChoose }: { open: ListRow[]; done: ListRow[]; own: [string, ShopItem][]; onChoose: () => void }) {
+  const { showToast, week } = useApp();
+  const [text, setText] = useState('');
+  // so nobody goes shopping having forgotten a whole dish
+  const undecided = useDishes().filter((d) => week >= currentWeek() && isUntouched(d));
+  const flexHint = useFlexHint();
+  const ownOpen = own.filter(([, o]) => !o.checked);
+  const ownDone = own.filter(([, o]) => o.checked);
+  const groups = CATEGORY_ORDER.map((cat) => ({ cat, rows: open.filter((r) => r.category === cat) })).filter((g) => g.rows.length);
+  // "for which dish" only helps if there is more than one
+  const severalDishes = new Set([...open, ...done].flatMap((r) => r.from)).size > 1;
+
+  const add = () => {
     const t = text.trim();
     if (!t) return;
     store.put('shopitem', uid(), { text: t, checked: false, createdAt: Date.now() });
     setText('');
   };
 
-  const reset = () => {
-    store.batch(() => {
-      for (const [id] of store.entries('shopcheck')) if (id.startsWith(`${week}|`)) store.remove('shopcheck', id);
-      for (const [id, m] of store.entries('shopitem')) if (m.checked) store.remove('shopitem', id);
-    });
+  const clearDone = () => {
+    removeRows(done);
+    store.batch(() => ownDone.forEach(([id]) => store.remove('shopitem', id)));
   };
 
   const share = async () => {
-    const lines = [`Einkaufsliste KW ${isoWeekNumber(week)}`];
+    const lines = ['Einkaufsliste'];
     for (const g of groups) {
-      const rows = g.rows.filter((r) => !r.checked);
-      if (!rows.length) continue;
-      lines.push('', CATEGORY_LABELS[g.cat]);
-      rows.forEach((r) => lines.push(`• ${r.amount ? `${r.amount} ` : ''}${r.name}`));
+      lines.push('', CATEGORY_LABELS[g.cat], ...g.rows.map((r) => `• ${r.amount ? `${r.amount} ` : ''}${r.name}${r.note ? ` (${r.note})` : ''}`));
     }
-    const m = manualRows.filter((r) => !r.checked);
-    if (m.length) {
-      lines.push('', 'Sonstiges');
-      m.forEach((r) => lines.push(`• ${r.name}`));
-    }
+    if (ownOpen.length) lines.push('', 'Sonstiges', ...ownOpen.map(([, o]) => `• ${o.text}`));
     const textOut = lines.join('\n');
     try {
       if (navigator.share) await navigator.share({ title: 'Einkaufsliste', text: textOut });
@@ -144,156 +191,126 @@ export function ShoppingView() {
     }
   };
 
-  return (
-    <div className="page">
-      <div className="row">
-        <div style={{ flex: 1 }}>
-          <h2>KW {isoWeekNumber(week)}</h2>
-          <span className="small muted">
-            {weekRangeLabel(week)}
-            {dishes.length > 0 && ` · ${dishes.map((d) => d.title).join(' & ')}`}
-          </span>
-        </div>
-        {allRows.length > 0 && (
-          <button className="icon-btn solid" onClick={share} aria-label="Liste teilen">
-            <Share2 size={18} />
-          </button>
-        )}
-      </div>
+  const row = (r: ListRow, checked: boolean) => (
+    <ShopRow
+      key={r.key}
+      name={r.name}
+      amount={r.amount}
+      sub={[r.note, r.picks[0].endsWith(FLEX_KEY) && !checked ? flexHint : '', severalDishes ? r.from.join(' · ') : ''].filter(Boolean).join(' · ')}
+      checked={checked}
+      onToggle={() => setChecked([r], !checked)}
+    />
+  );
+  const ownRow = ([id, o]: [string, ShopItem]) => (
+    <ShopRow
+      key={id}
+      name={o.text}
+      checked={o.checked}
+      onToggle={() => store.put('shopitem', id, { ...o, checked: !o.checked })}
+      onRemove={() => store.remove('shopitem', id)}
+    />
+  );
+  const nDone = done.length + ownDone.length;
 
+  return (
+    <>
       <form
         className="pantry-input"
         onSubmit={(e) => {
           e.preventDefault();
-          addManual();
+          add();
         }}
       >
-        <input className="input" placeholder="Eigener Eintrag, z. B. Kaffee" value={text} onChange={(e) => setText(e.target.value)} />
+        <input className="input" placeholder="Eigener Eintrag …" value={text} onChange={(e) => setText(e.target.value)} />
         <button className="btn primary" type="submit" aria-label="Hinzufügen">
           <Plus size={18} />
         </button>
       </form>
 
-      {dishes.length === 0 && manualRows.length === 0 ? (
-        <div className="card empty">
-          <div className="big-emoji">🛒</div>
-          <h2>Noch nichts geplant</h2>
-          <p>Würfelt zuerst eure Woche – die Einkaufsliste entsteht dann automatisch aus den Rezepten.</p>
-          <button className="btn primary" onClick={() => navigate({ name: 'woche' })}>
-            Zur Woche
-          </button>
-        </div>
-      ) : (
+      {open.length + ownOpen.length > 0 ? (
         <>
+          {undecided.length > 0 && (
+            <div className="notice wrap" style={{ alignItems: 'center' }}>
+              <span style={{ flex: '1 1 10em' }}>
+                Noch nichts ausgewählt für <strong>{undecided.map((d) => d.recipe.title).join(' und ')}</strong>.
+              </span>
+              <button className="btn soft sm" onClick={onChoose}>
+                Auswählen
+              </button>
+            </div>
+          )}
           <div className="card shop-group">
-            {groups.map((g) => {
-              const rows = g.rows.filter((r) => !r.checked);
-              if (!rows.length) return null;
-              return (
-                <div key={g.cat}>
-                  <h3>{CATEGORY_LABELS[g.cat]}</h3>
-                  {rows.map((r) => (
-                    <ShopRow key={r.id} row={r} />
-                  ))}
-                </div>
-              );
-            })}
-            {manualRows.some((r) => !r.checked) && (
+            {groups.map((g) => (
+              <div key={g.cat}>
+                <h3>{CATEGORY_LABELS[g.cat]}</h3>
+                {g.rows.map((r) => row(r, false))}
+              </div>
+            ))}
+            {ownOpen.length > 0 && (
               <div>
                 <h3>Eigene Einträge</h3>
-                {manualRows
-                  .filter((r) => !r.checked)
-                  .map((r) => (
-                    <ShopRow key={r.id} row={r} />
-                  ))}
+                {ownOpen.map(ownRow)}
               </div>
             )}
-            {open.length === 0 && <p className="muted" style={{ textAlign: 'center', padding: 16 }}>Alles im Wagen 🎉</p>}
           </div>
-
-          {done.length > 0 && (
-            <details className="card collapse">
-              <summary>
-                <ChevronRight size={18} className="chev" />
-                Erledigt ({done.length})
-                <span className="spacer" />
-                <button
-                  className="btn ghost sm"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    reset();
-                  }}
-                >
-                  <RotateCcw size={14} /> Zurücksetzen
-                </button>
-              </summary>
-              <div className="shop-group">
-                {done.map((r) => (
-                  <ShopRow key={r.id} row={r} />
-                ))}
-              </div>
-            </details>
-          )}
-
-          {basics.length > 0 && (
-            <details className="card collapse">
-              <summary>
-                <ChevronRight size={18} className="chev" />
-                Basics – meist zu Hause ({basics.length})
-              </summary>
-              <div className="shop-group">
-                {basics.map((it) => (
-                  <ShopRow key={it.key} row={toRow(it)} />
-                ))}
-              </div>
-            </details>
-          )}
-
-          {atHome.length > 0 && (
-            <details className="card collapse">
-              <summary>
-                <ChevronRight size={18} className="chev" />
-                Habt ihr schon da ({atHome.length})
-              </summary>
-              <div className="shop-group">
-                {atHome.map((it) => (
-                  <div key={it.key} className="shop-item done">
-                    <span className="check">
-                      <Check size={16} />
-                    </span>
-                    <div className="shop-main">
-                      <span className="shop-name">{it.name}</span>
-                      {it.amounts.length > 0 && <span className="shop-amount">{it.amounts.join(' + ')}</span>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </details>
-          )}
+          <button className="btn soft" onClick={share}>
+            <Share2 size={18} /> Liste teilen
+          </button>
         </>
+      ) : (
+        <div className="card empty">
+          <div className="big-emoji">{nDone ? '🎉' : '🛒'}</div>
+          <h2>{nDone ? 'Alles im Wagen' : 'Eure Liste ist leer'}</h2>
+          {!nDone && <p>Tippt bei euren Gerichten an, was ihr kaufen müsst.</p>}
+          <button className={`btn ${nDone ? 'soft' : 'primary'}`} onClick={onChoose}>
+            Zutaten auswählen
+          </button>
+        </div>
       )}
-    </div>
+
+      {nDone > 0 && (
+        <details className="card collapse">
+          <summary>
+            <ChevronRight size={18} className="chev" />
+            Erledigt ({nDone})
+            <span className="spacer" />
+            <button
+              className="btn ghost sm"
+              onClick={(e) => {
+                e.preventDefault();
+                clearDone();
+              }}
+            >
+              <Trash2 size={14} /> Entfernen
+            </button>
+          </summary>
+          <div className="shop-group">
+            {done.map((r) => row(r, true))}
+            {ownDone.map(ownRow)}
+          </div>
+        </details>
+      )}
+    </>
   );
 }
 
-function ShopRow({ row }: { row: Row }) {
+function ShopRow({ name, amount, sub, checked, onToggle, onRemove }: { name: string; amount?: string; sub?: string; checked: boolean; onToggle: () => void; onRemove?: () => void }) {
   return (
-    <div className={`shop-item ${row.checked ? 'done' : ''}`} onClick={row.toggle} role="checkbox" aria-checked={row.checked}>
+    <div className={`shop-item ${checked ? 'done' : ''}`} onClick={onToggle} role="checkbox" aria-checked={checked}>
       <span className="check">
         <Check size={16} />
       </span>
       <div className="shop-main">
-        <span className="shop-name">{row.name}</span>
-        {row.amount && <span className="shop-amount">{row.amount}</span>}
-        {(row.from || row.hint) && <div className="shop-from">{[row.hint, row.from].filter(Boolean).join(' · ')}</div>}
+        <span className="shop-name">{name}</span> {amount && <span className="shop-amount">{amount}</span>}
+        {sub && <span className="shop-from">{sub}</span>}
       </div>
-      {row.remove && (
+      {onRemove && (
         <button
           className="icon-btn"
           style={{ width: 32, height: 32 }}
           onClick={(e) => {
             e.stopPropagation();
-            row.remove!();
+            onRemove();
           }}
           aria-label="Entfernen"
         >

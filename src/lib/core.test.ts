@@ -83,6 +83,35 @@ describe('parseIngredient', () => {
     expect(matchesPantry('Cherrytomaten', 'Tomaten')).toBe(true);
     expect(matchesPantry('Feta', 'Brokkoli')).toBe(false);
   });
+
+  it.each([
+    ['rote Paprikaschote', 'Paprika', true],
+    ['TK-Blattspinat', 'Spinat', true],
+    ['TK-Erbsen', 'Erbsen', true],
+    ['Eier', 'Ei', true],
+    ['mehligkochende Kartoffeln', 'Kartoffeln', true],
+    ['Knoblauch', 'Lauch', false],
+    ['Süßkartoffeln', 'Kartoffeln', false],
+    ['Kokosmilch', 'Milch', false],
+    ['Erdnussbutter', 'Butter', false],
+    ['gehackte Tomaten', 'Tomaten', false],
+  ])('%s is covered by %s in the pantry: %s', (ingredient, item, expected) => expect(matchesPantry(ingredient, item)).toBe(expected));
+
+  it('merges singular, plural and second names', () => {
+    const merged = aggregate([
+      { from: 'A', ingredients: ing('1 Ei', '1 Zitrone', '2 Paprikaschoten', '200 g Karotten') },
+      { from: 'B', ingredients: ing('4 Eier', '1 Bio-Zitrone', '1 Paprika', '300 g Möhren') },
+    ]);
+    expect(merged.map((i) => `${i.amounts} ${i.name}`)).toEqual(['5 Eier', '2 Bio-Zitrone', '3 Paprikaschoten', '500 g Karotten']);
+  });
+
+  it('puts what the recipe takes from the fridge shelf there', () => {
+    expect(aggregate([{ from: 'A', ingredients: ing('500 g Spätzle (Kühlregal)', '500 g Spaghetti', '1 Rolle Flammkuchenteig') }]).map((i) => [i.name, i.amounts[0], i.category])).toEqual([
+      ['Spätzle', '500 g', 'kuehl'],
+      ['Spaghetti', '500 g', 'trocken'],
+      ['Flammkuchenteig', '1 Rolle', 'kuehl'],
+    ]);
+  });
 });
 
 describe('season', () => {

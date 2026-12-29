@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ChevronLeft,
-  ChevronRight,
   Dices,
   Heart,
   Leaf,
@@ -18,11 +16,15 @@ import {
 } from 'lucide-react';
 import { navigate, useApp } from '../AppState';
 import { RecipeBadges, RecipeImage, Segmented } from '../components/ui';
+import { PortionStepper } from '../components/Portions';
 import { RecipePicker } from '../components/RecipePicker';
-import { addWeeks, isoWeekNumber, planningWeek, toISODate, mondayOf, weekMonth, weekRangeLabel, weeksBetween } from '../lib/dates';
+import { WeekSwitch } from '../components/WeekSwitch';
+import { weekMonth } from '../lib/dates';
 import { useCollection } from '../lib/hooks';
 import { ingredientKey } from '../lib/ingredients';
+import { plannedServings, withDish, withServings } from '../lib/portions';
 import { PRODUCE, produceInSeason } from '../lib/season';
+import { savePlan } from '../lib/shopping';
 import { explain, shuffleWeek, type ShuffleContext, type Slot } from '../lib/shuffle';
 import { addStarterRecipes, starterRecipes } from '../lib/samples';
 import { store } from '../lib/store';
@@ -30,14 +32,6 @@ import type { Price, Recipe, WeekPlan } from '../lib/types';
 
 const ROLL_MS = 1100;
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-export function weekRelative(week: string): string {
-  const diff = weeksBetween(toISODate(mondayOf(new Date())), week);
-  if (diff === 0) return 'Diese Woche';
-  if (diff === 1) return 'Nächste Woche';
-  if (diff === -1) return 'Letzte Woche';
-  return diff > 0 ? `In ${diff} Wochen` : `Vor ${-diff} Wochen`;
-}
 
 export function WeekView() {
   const { week, setWeek, filters, setFilters, seen, addSeen, picks, setPick } = useApp();
@@ -64,7 +58,7 @@ export function WeekView() {
     const slots = (['big', 'small'] as Slot[]).filter((s) => s in res.picks);
     if (!slots.length) return;
     const finish = () => {
-      store.put('plans', week, res.plan);
+      savePlan(res.plan);
       for (const s of slots) {
         setPick(week, s, res.picks[s]);
         const id = res.plan[s];
@@ -83,10 +77,7 @@ export function WeekView() {
   };
 
   const choose = (slot: Slot, r: Recipe | null) => {
-    const next = { ...plan };
-    if (r) next[slot] = r.id;
-    else delete next[slot];
-    store.put('plans', week, next);
+    savePlan(withDish(plan, slot, r?.id));
     setPick(week, slot, undefined);
     setPicker(null);
   };
@@ -210,6 +201,8 @@ export function WeekView() {
             onShuffle={() => shuffle(slot)}
             onLock={() => toggleLock(slot)}
             onPick={() => setPicker(slot)}
+            servings={recipe ? plannedServings(plan, slot, recipe) : 0}
+            onServings={(n) => store.put('plans', week, withServings(plan, slot, n))}
           />
         );
       })}
@@ -230,29 +223,6 @@ export function WeekView() {
   );
 }
 
-function WeekSwitch({ week, setWeek }: { week: string; setWeek: (w: string) => void }) {
-  const isPlanning = week === planningWeek();
-  return (
-    <div className="week-switch">
-      <button className="icon-btn solid" onClick={() => setWeek(addWeeks(week, -1))} aria-label="Vorherige Woche">
-        <ChevronLeft size={20} />
-      </button>
-      <button className="week-label btn ghost" style={{ flexDirection: 'column', gap: 0 }} onClick={() => setWeek(planningWeek())} title="Zur Planungswoche">
-        <strong>
-          KW {isoWeekNumber(week)} · {weekRangeLabel(week)}
-        </strong>
-        <span className="small muted">
-          {weekRelative(week)}
-          {!isPlanning && ' · zurück'}
-        </span>
-      </button>
-      <button className="icon-btn solid" onClick={() => setWeek(addWeeks(week, 1))} aria-label="Nächste Woche">
-        <ChevronRight size={20} />
-      </button>
-    </div>
-  );
-}
-
 function SlotCard({
   slot,
   recipe,
@@ -266,6 +236,8 @@ function SlotCard({
   onShuffle,
   onLock,
   onPick,
+  servings,
+  onServings,
 }: {
   slot: Slot;
   recipe?: Recipe;
@@ -279,6 +251,8 @@ function SlotCard({
   onShuffle: () => void;
   onLock: () => void;
   onPick: () => void;
+  servings: number;
+  onServings: (n: number) => void;
 }) {
   const [reel, setReel] = useState<Recipe | undefined>();
   const [landed, setLanded] = useState(false);
@@ -341,6 +315,7 @@ function SlotCard({
             {!rolling && (
               <>
                 <RecipeBadges recipe={shown} month={month} />
+                <PortionStepper value={servings} onChange={onServings} label={`Portionen ${isBig ? 'Big Batch' : 'Small Batch'}`} />
                 {(reasons.length > 0 || relaxed) && (
                   <div className="reasons">
                     {reasons.map((r) => (
@@ -428,7 +403,7 @@ function PantryCard({ pantry, month }: { pantry: string[]; month: number }) {
         )}
       </div>
       <p className="hint" style={{ margin: 0 }}>
-        Rezepte mit diesen Zutaten werden beim Würfeln bevorzugt – Gerichte mit flexiblem Gemüse passen zu jedem Gemüse. Was da ist, kommt nicht auf die Einkaufsliste.
+        Rezepte mit diesen Zutaten werden beim Würfeln bevorzugt – Gerichte mit flexiblem Gemüse passen zu jedem Gemüse. Beim Einkaufen steht dann „habt ihr da“ dabei.
       </p>
       <form
         className="pantry-input"

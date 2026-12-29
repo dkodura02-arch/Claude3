@@ -24,7 +24,8 @@ describe('starter collection', () => {
   const all = starterRecipes();
 
   it('is a sizeable, well-formed, meat-free collection', () => {
-    expect(all.length).toBeGreaterThanOrEqual(40);
+    expect(all.length).toBeGreaterThanOrEqual(100);
+    expect(new Set(all.map((r) => r.title)).size).toBe(all.length);
     expect(new Set(all.map((r) => r.id)).size).toBe(all.length);
     for (const r of all) {
       expect(r.ingredients.length, r.title).toBeGreaterThan(3);

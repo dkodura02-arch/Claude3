@@ -27,6 +27,9 @@ export function addWeeks(week: string, n: number): string {
   return toISODate(addDays(fromISODate(week), 7 * n));
 }
 
+/** Monday of the running calendar week */
+export const currentWeek = (now = new Date()): string => toISODate(mondayOf(now));
+
 /**
  * The week we are planning for: on Saturday and Sunday that is already the coming week
  * (cooking on Sunday for Monday–Friday), otherwise the current week.

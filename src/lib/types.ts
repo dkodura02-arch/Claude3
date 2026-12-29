@@ -51,6 +51,8 @@ export interface Recipe {
   seasonMonths?: number[];
   /** Part of the built-in vegetarian collection */
   sample?: boolean;
+  /** Missing-ingredient hints dismissed with "Passt so" */
+  checkIgnored?: string[];
   /** Favourites come up twice as often when shuffling */
   favorite?: boolean;
   createdAt: number;
@@ -61,6 +63,9 @@ export interface WeekPlan {
   week: string;
   big?: string;
   small?: string;
+  /** Planned portions; missing = as written in the recipe */
+  bigServings?: number;
+  smallServings?: number;
   lockBig?: boolean;
   lockSmall?: boolean;
 }
@@ -69,8 +74,14 @@ export interface PantryItem {
   name: string;
 }
 
-export interface ShopCheck {
+/** An ingredient somebody put on the shopping list, see lib/shopping.ts */
+export interface ShopPick {
+  /** Already in the cart */
   checked: boolean;
+  /** When it was picked or last ticked */
+  at: number;
+  /** Portions, only for recipes that aren't planned (otherwise the plan knows) */
+  servings?: number;
 }
 
 export interface ShopItem {
@@ -83,7 +94,7 @@ export interface CollectionTypes {
   recipes: Recipe;
   plans: WeekPlan;
   pantry: PantryItem;
-  shopcheck: ShopCheck;
+  shoppick: ShopPick;
   shopitem: ShopItem;
 }
 

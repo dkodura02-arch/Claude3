@@ -87,7 +87,7 @@ export const PRODUCE: Produce[] = [
   { name: 'Heidelbeeren', kind: 'obst', months: range(7, 9), keys: ['heidelbeere', 'blaubeere'], exclude: PRESERVED, emoji: '🫐' },
   { name: 'Brombeeren', kind: 'obst', months: range(7, 9), keys: ['brombeere'], exclude: PRESERVED, emoji: '🫐' },
   { name: 'Aprikosen', kind: 'obst', months: range(7, 8), keys: ['aprikose', 'marille'], exclude: ['getrocknet', 'marmelade', ...PRESERVED], emoji: '🍑' },
-  { name: 'Zwetschgen', kind: 'obst', months: range(7, 10), strict: true, keys: ['zwetschge', 'zwetsche', 'pflaume'], exclude: ['getrocknet', 'mus', 'trocken', ...PRESERVED], emoji: '🟣' },
+  { name: 'Zwetschgen', kind: 'obst', months: range(7, 10), strict: true, keys: ['zwetschge', 'zwetsche', 'pflaume'], exclude: ['getrocknet', 'mus', 'trocken', 'röster', 'kompott', ...PRESERVED], emoji: '🟣' },
   { name: 'Mirabellen', kind: 'obst', months: range(8, 9), strict: true, keys: ['mirabelle'], exclude: PRESERVED, emoji: '🟡' },
   { name: 'Birnen', kind: 'obst', months: range(8, 1), keys: ['birne'], exclude: PRESERVED, emoji: '🍐' },
   { name: 'Weintrauben', kind: 'obst', months: range(9, 10), keys: ['weintraube', 'trauben'], exclude: ['saft', 'rosine'], emoji: '🍇' },
@@ -125,6 +125,10 @@ export interface RecipeSeason {
 }
 
 export function recipeSeason(recipe: Pick<Recipe, 'ingredients' | 'seasonMonths'>, month: number): RecipeSeason {
+  // all twelve months chosen by hand = fits all year, whatever the ingredients suggest
+  if (recipe.seasonMonths?.length === 12) {
+    return { hits: [], misses: [], strictHit: false, strictMiss: false, manual: true };
+  }
   if (recipe.seasonMonths && recipe.seasonMonths.length > 0 && recipe.seasonMonths.length < 12) {
     const ok = recipe.seasonMonths.includes(month);
     return { hits: [], misses: [], strictHit: ok, strictMiss: !ok, manual: true };
@@ -152,6 +156,7 @@ export function recipeSeasonMonths(recipe: Pick<Recipe, 'ingredients' | 'seasonM
   if (recipe.seasonMonths && recipe.seasonMonths.length > 0 && recipe.seasonMonths.length < 12) {
     return [...recipe.seasonMonths].sort((a, b) => a - b);
   }
+  if (recipe.seasonMonths?.length === 12) return undefined;
   let months: number[] | undefined;
   for (const ing of recipe.ingredients) {
     const p = findProduce(ing.name);

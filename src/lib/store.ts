@@ -148,6 +148,15 @@ export class Store {
     this.write({ coll, id, data, deleted: false });
   }
 
+  /**
+   * Automatic correction of a document. It only counts as a moment newer than the version it
+   * replaces, so whatever somebody edited on the other phone in the meantime still wins.
+   */
+  amend<C extends Collection>(coll: C, id: string, data: CollectionTypes[C]) {
+    const prev = this.docs.get(keyOf(coll, id));
+    this.write({ coll, id, data, deleted: false }, prev && prev.updatedAt + 1);
+  }
+
   remove(coll: Collection, id: string) {
     if (!this.docs.has(keyOf(coll, id))) return;
     this.write({ coll, id, data: null, deleted: true });
@@ -166,10 +175,10 @@ export class Store {
   }
   private batching = false;
 
-  private write(change: Omit<Doc, 'updatedAt'>) {
+  private write(change: Omit<Doc, 'updatedAt'>, at?: number) {
     const key = keyOf(change.coll, change.id);
     const prev = this.docs.get(key);
-    const updatedAt = Math.max(Date.now(), (prev?.updatedAt ?? 0) + 1);
+    const updatedAt = at ?? Math.max(Date.now(), (prev?.updatedAt ?? 0) + 1);
     const doc: Doc = { ...change, updatedAt, rev: prev?.rev };
     this.docs.set(key, doc);
     this.pending.set(key, updatedAt);

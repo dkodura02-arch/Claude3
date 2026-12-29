@@ -278,8 +278,8 @@ export function parseRecipeText(text: string): ImportedRecipe {
 export function guessCarb(ingredients: Ingredient[]): Carb {
   const names = ingredients.map((i) => i.name.toLowerCase());
   const has = (...words: string[]) => names.some((n) => words.some((w) => n.includes(w)));
-  if (has('kartoffel', 'drillinge') && !has('süßkartoffel')) return 'kartoffeln';
-  if (has('nudel', 'spaghetti', 'penne', 'pasta', 'fusilli', 'tagliatelle', 'linguine', 'lasagne', 'rigatoni', 'farfalle', 'orzo', 'tortellini', 'ravioli', 'maccheroni', 'gnocchi', 'spätzle'))
+  if (names.some((n) => /kartoffel|drilling|schupfnudel/.test(n) && !n.includes('süßkartoffel'))) return 'kartoffeln';
+  if (has('nudel', 'spaghetti', 'penne', 'pasta', 'fusilli', 'tagliatelle', 'linguine', 'lasagne', 'rigatoni', 'farfalle', 'orzo', 'tortellini', 'ravioli', 'maccheroni', 'gnocchi', 'spätzle', 'cannelloni', 'makkaroni', 'ramen', 'udon'))
     return 'nudeln';
   if (names.some((n) => /(^|[^pk])reis/.test(n)) || has('risotto', 'basmati')) return 'reis';
   if (has('bulgur')) return 'bulgur';

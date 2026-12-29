@@ -1,4 +1,8 @@
 import { parseIngredientLines } from './ingredients';
+import { MORE_BIG } from './collection-big';
+import { SHIPPED } from './collection-shipped';
+import { MORE_SMALL } from './collection-small';
+import { fingerprint } from './fingerprint';
 import { store } from './store';
 import type { Recipe } from './types';
 
@@ -6,7 +10,7 @@ import type { Recipe } from './types';
  * Built-in collection: simple, cheap dishes without meat. Every recipe has a fixed id, so
  * loading the collection on both phones never creates duplicates and deleted ones stay deleted.
  */
-type Sample = Omit<Recipe, 'id' | 'createdAt' | 'ingredients' | 'sample'> & { id?: string; ingredients: string };
+export type Sample = Omit<Recipe, 'id' | 'createdAt' | 'ingredients' | 'sample'> & { id?: string; ingredients: string };
 
 const SAMPLES: Sample[] = [
   {
@@ -23,12 +27,11 @@ const SAMPLES: Sample[] = [
 2 Zwiebeln
 2 Zehen Knoblauch
 1 Stück Ingwer (3 cm)
-2 EL rote Currypaste
+2 EL rote Currypaste (vegan)
 2 Dosen Kokosmilch
 1 Dose Kichererbsen
 400 g Basmatireis
-1 Limette
-Salz`,
+1 Limette`,
     steps: [
       'Kürbis entkernen und würfeln, Zwiebeln, Knoblauch und Ingwer fein hacken.',
       'Zwiebeln, Knoblauch und Ingwer in Öl anschwitzen, Currypaste kurz mitrösten.',
@@ -52,7 +55,7 @@ Salz`,
 500 ml Gemüsebrühe
 1 TL Oregano
 600 g Spaghetti
-Parmesan`,
+80 g Parmesan`,
     steps: [
       'Zwiebeln und Möhren fein würfeln und in Olivenöl anbraten.',
       'Tomatenmark kurz mitrösten, Linsen, Tomaten und Brühe zugeben.',
@@ -67,7 +70,7 @@ Parmesan`,
     price: 1,
     carb: 'kartoffeln',
     servings: 4,
-    time: 50,
+    time: 60,
     flexVeg: { amount: '800 g' },
     ingredients: `1,5 kg Kartoffeln
 2 rote Zwiebeln
@@ -75,11 +78,10 @@ Parmesan`,
 150 g Joghurt
 1 Bund Schnittlauch
 1 Bund Petersilie
-4 EL Olivenöl
-Salz und Pfeffer`,
+4 EL Olivenöl`,
     steps: [
-      'Kartoffeln halbieren, Gemüse in mundgerechte Stücke schneiden.',
-      'Alles mit Öl, Salz und Pfeffer mischen und bei 200 °C ca. 35 Minuten backen.',
+      'Kartoffeln halbieren, Zwiebeln achteln, Gemüse in mundgerechte Stücke schneiden.',
+      'Alles mit Öl, Salz und Pfeffer mischen, auf zwei Blechen verteilen und bei 180 °C Umluft etwa 45 Minuten backen. Weiches Gemüse wie Zucchini erst nach 20 Minuten dazugeben.',
       'Quark mit Joghurt und gehackten Kräutern verrühren und abschmecken.',
     ],
     notes: 'Gemüse nach Saison: im Herbst Kürbis und Rote Bete, im Sommer Zucchini und Paprika.',
@@ -101,14 +103,15 @@ Salz und Pfeffer`,
 1 Dose Mais
 2 Dosen gehackte Tomaten
 150 g Sojagranulat
+300 ml Gemüsebrühe
 2 TL Kreuzkümmel
 1 TL Chiliflocken
 400 g Reis`,
     steps: [
       'Sojagranulat in heißer Brühe einweichen.',
       'Zwiebeln, Knoblauch und Paprika anbraten, Granulat zugeben und kräftig anrösten.',
-      'Tomaten, Bohnen, Mais und Gewürze zugeben und 30 Minuten köcheln.',
-      'Mit Reis servieren.',
+      'Tomaten, abgetropfte Bohnen, Mais und Gewürze zugeben und 30 Minuten köcheln, mit Salz abschmecken.',
+      'Währenddessen den Reis kochen und zum Chili servieren.',
     ],
   },
   {
@@ -118,7 +121,7 @@ Salz und Pfeffer`,
     price: 3,
     carb: 'kartoffeln',
     servings: 4,
-    time: 70,
+    time: 85,
     ingredients: `1 kg weißer Spargel
 800 g festkochende Kartoffeln
 200 ml Sahne
@@ -129,14 +132,14 @@ Muskat`,
     steps: [
       'Spargel schälen und in Stücke schneiden, Kartoffeln in dünne Scheiben hobeln.',
       'Sahne und Milch mit Salz, Pfeffer und Muskat würzen, Bärlauch fein hacken.',
-      'Alles in eine Form schichten, mit Käse bestreuen und bei 180 °C 45 Minuten backen.',
+      'Kartoffeln, Spargel und Bärlauch in eine Form schichten, die Sahnemischung darübergießen, mit geriebenem Käse bestreuen und bei 180 °C Ober-/Unterhitze etwa 60 Minuten backen, bis die Kartoffeln weich sind.',
     ],
   },
   {
     title: 'Gemüse-Lasagne',
     batch: 'big',
     effort: 'aufwendig',
-    price: 3,
+    price: 2,
     carb: 'nudeln',
     servings: 6,
     time: 100,
@@ -150,10 +153,10 @@ Muskat`,
 750 ml Milch
 200 g Mozzarella`,
     steps: [
-      'Gemüse würfeln und anbraten, mit Tomaten 15 Minuten zu einer Sauce köcheln.',
-      'Aus Butter, Mehl und Milch eine Béchamel kochen.',
+      'Gemüse würfeln und anbraten, mit Tomaten 15 Minuten zu einer Sauce köcheln, kräftig mit Salz und Pfeffer würzen.',
+      'Aus Butter, Mehl und Milch eine Béchamel kochen und salzen.',
       'Abwechselnd Platten, Gemüsesauce und Béchamel schichten, mit Mozzarella abschließen.',
-      'Bei 180 °C 40 Minuten backen.',
+      'Bei 180 °C Ober-/Unterhitze 40 Minuten backen.',
     ],
   },
   {
@@ -169,13 +172,13 @@ Muskat`,
 200 g Tofu
 3 EL Erdnussbutter
 3 EL Sojasauce
-1 EL Limettensaft
+1 Limette
 1 Zehe Knoblauch
-1 Stück Ingwer`,
+1 Stück Ingwer (2 cm)`,
     steps: [
       'Reis kochen. Tofu würfeln und knusprig anbraten.',
       'Gemüse in Streifen schneiden und im Wok scharf anbraten.',
-      'Erdnussbutter, Sojasauce, Limette, Knoblauch und Ingwer mit etwas Wasser verrühren.',
+      'Erdnussbutter, Sojasauce, etwas Limettensaft, geriebenen Knoblauch und Ingwer mit etwas Wasser verrühren.',
       'Alles zusammen kurz schwenken und mit Reis servieren.',
     ],
   },
@@ -193,10 +196,10 @@ Muskat`,
 4 Eier
 100 g Feta
 1 TL Kreuzkümmel
-Fladenbrot`,
+½ Fladenbrot`,
     steps: [
-      'Zwiebel und Paprika anbraten, Tomaten und Gewürze zugeben, 10 Minuten köcheln.',
-      'Mulden formen, Eier hineinschlagen und zugedeckt stocken lassen.',
+      'Zwiebel und Paprika würfeln und anbraten, Tomaten, Kreuzkümmel, Salz und Pfeffer zugeben und 10 Minuten köcheln.',
+      'Mulden formen, Eier hineinschlagen und zugedeckt bei kleiner Hitze 6–8 Minuten stocken lassen.',
       'Mit Feta bestreuen und mit Fladenbrot servieren.',
     ],
   },
@@ -224,7 +227,7 @@ Fladenbrot`,
     title: 'Couscous-Salat mit Halloumi',
     batch: 'small',
     effort: 'leicht',
-    price: 2,
+    price: 3,
     carb: 'couscous',
     servings: 2,
     time: 20,
@@ -236,7 +239,7 @@ Fladenbrot`,
 250 g Halloumi`,
     steps: [
       'Couscous mit kochendem Wasser übergießen und 5 Minuten quellen lassen.',
-      'Gurke und Tomaten würfeln, Minze hacken, alles mit Zitrone und Öl mischen.',
+      'Gurke würfeln, Cherrytomaten halbieren, Minze hacken und alles mit Couscous, Zitronensaft, Öl, Salz und Pfeffer mischen.',
       'Halloumi in Scheiben braten und auf dem Salat anrichten.',
     ],
   },
@@ -250,13 +253,14 @@ Fladenbrot`,
     time: 35,
     ingredients: `½ Hokkaido-Kürbis
 150 g Bulgur
+300 ml Gemüsebrühe
 100 g Feta
 1 Granatapfel
 2 EL Honig
 1 TL Zimt`,
     steps: [
-      'Kürbis in Spalten schneiden, mit Öl, Honig und Zimt bei 200 °C 25 Minuten rösten.',
-      'Bulgur in Brühe garen.',
+      'Kürbis in Spalten schneiden, mit Öl, Honig und Zimt bei 200 °C Ober-/Unterhitze 25 Minuten rösten.',
+      'Bulgur in der Brühe garen.',
       'Mit Kürbis, Feta und Granatapfelkernen anrichten.',
     ],
   },
@@ -298,7 +302,7 @@ const MORE: Sample[] = [
     title: 'Kichererbsen-Spinat-Curry mit Reis',
     batch: 'big',
     slowCooker: true,
-    notes: 'Slow Cooker: Alles außer Spinat und Reis 4–6 Std. auf LOW garen, den Spinat zum Schluss unterrühren.',
+    notes: 'Slow Cooker: Alles außer Spinat und Reis 4–6 Std. auf LOW garen, den aufgetauten, ausgedrückten Spinat die letzten 30 Minuten mitgaren.',
     effort: 'leicht',
     price: 1,
     carb: 'reis',
@@ -310,7 +314,7 @@ const MORE: Sample[] = [
 2 Zehen Knoblauch
 1 Dose Kokosmilch
 1 Dose gehackte Tomaten
-2 EL gelbe Currypaste
+2 EL gelbe Currypaste (vegan)
 1 TL Garam Masala
 400 g Basmatireis`,
     steps: [
@@ -334,13 +338,14 @@ const MORE: Sample[] = [
 1 Stange Lauch
 1 Zwiebel
 1,5 l Gemüsebrühe
+20 g Butter
 150 ml Sahne
 1 TL Majoran
 Muskat
 1 Bund Petersilie`,
     steps: [
       'Kartoffeln und Möhren schälen und würfeln, Lauch in Ringe und Zwiebel in Würfel schneiden.',
-      'Zwiebel und Lauch in etwas Butter andünsten, Kartoffeln und Möhren zugeben.',
+      'Zwiebel und Lauch in der Butter andünsten, Kartoffeln und Möhren zugeben.',
       'Mit Brühe auffüllen und 20 Minuten köcheln. Etwa die Hälfte grob pürieren.',
       'Sahne einrühren, mit Majoran, Muskat, Salz und Pfeffer würzen, Petersilie darüber.',
     ],
@@ -355,7 +360,7 @@ Muskat
     price: 1,
     carb: 'linsen',
     servings: 6,
-    time: 50,
+    time: 60,
     ingredients: `300 g Tellerlinsen
 500 g Kartoffeln
 3 Möhren
@@ -368,8 +373,8 @@ Muskat
 200 g Räuchertofu (optional)`,
     steps: [
       'Zwiebel, Möhren und Kartoffeln würfeln, Lauch in Ringe schneiden.',
-      'Zwiebel und Tomatenmark in Öl anrösten, Gemüse, Linsen, Brühe und Lorbeer zugeben.',
-      '35 Minuten köcheln, bis die Linsen weich sind. Nach Wunsch gewürfelten Räuchertofu mitwärmen.',
+      'Zwiebel und Tomatenmark in Öl anrösten, Linsen, Brühe und Lorbeer zugeben und 25 Minuten köcheln.',
+      'Kartoffeln, Möhren und Lauch zugeben und weitere 20 Minuten köcheln, bis alles weich ist. Nach Wunsch gewürfelten Räuchertofu mitwärmen.',
       'Mit Essig, Salz und Pfeffer abschmecken – schmeckt am zweiten Tag noch besser.',
     ],
   },
@@ -387,7 +392,7 @@ Muskat
 2 Paprikaschoten
 1 Zwiebel
 3 Zehen Knoblauch
-1 Dose stückige Tomaten
+1 Dose gehackte Tomaten
 2 TL Kräuter der Provence
 300 g Bulgur
 600 ml Gemüsebrühe
@@ -395,7 +400,7 @@ Muskat
     steps: [
       'Gemüse in mundgerechte Würfel schneiden.',
       'Zwiebel und Knoblauch in Olivenöl anbraten, Aubergine zugeben und kräftig anbraten.',
-      'Zucchini und Paprika zugeben, mit Tomaten und Kräutern 25 Minuten schmoren.',
+      'Zucchini und Paprika zugeben, mit Tomaten und Kräutern 25 Minuten schmoren, mit Salz und Pfeffer abschmecken.',
       'Bulgur in der Brühe 10 Minuten quellen lassen. Mit dem Gemüse und zerbröseltem Feta servieren.',
     ],
   },
@@ -420,8 +425,8 @@ Muskat
     steps: [
       'Reis knapp gar kochen. Paprika oben aufschneiden und entkernen.',
       'Zwiebel und Zucchini fein würfeln, anbraten und mit Reis, Feta und Gewürzen mischen.',
-      'Paprika füllen, in eine Form mit den passierten Tomaten setzen und mit Käse bestreuen.',
-      'Bei 180 °C etwa 35 Minuten backen.',
+      'Passierte Tomaten in einer Form mit Salz und Pfeffer würzen, Paprika füllen, hineinsetzen und mit Käse bestreuen.',
+      'Bei 180 °C Ober-/Unterhitze etwa 35 Minuten backen.',
     ],
   },
   {
@@ -432,7 +437,7 @@ Muskat
     price: 2,
     carb: 'kartoffeln',
     servings: 6,
-    time: 75,
+    time: 85,
     ingredients: `1,2 kg mehligkochende Kartoffeln
 250 ml Milch
 30 g Butter
@@ -441,15 +446,15 @@ Muskat
 1 Zwiebel
 200 g TK-Erbsen
 2 EL Tomatenmark
-500 ml Gemüsebrühe
+750 ml Gemüsebrühe
 1 EL Sojasauce
 1 TL Thymian
 100 g geriebener Cheddar`,
     steps: [
-      'Kartoffeln kochen und mit Milch und Butter zu Püree stampfen.',
+      'Kartoffeln schälen, würfeln, in Salzwasser weich kochen und mit Milch und Butter zu Püree stampfen.',
       'Zwiebel und Möhren würfeln und anbraten, Tomatenmark kurz mitrösten.',
-      'Linsen, Brühe, Sojasauce und Thymian zugeben und 25 Minuten köcheln, zum Schluss die Erbsen.',
-      'Linsen in eine Form geben, Püree darauf verteilen, Käse darüber und bei 200 °C 20 Minuten backen.',
+      'Linsen, Brühe, Sojasauce und Thymian zugeben und 35–40 Minuten köcheln, bis die Linsen weich sind, die letzten 5 Minuten die Erbsen mitgaren.',
+      'Linsen in eine Form geben, Püree darauf verteilen, Käse darüber und bei 200 °C Ober-/Unterhitze 20 Minuten backen.',
     ],
   },
   {
@@ -472,7 +477,7 @@ Muskat`,
       'Penne 3 Minuten kürzer als angegeben kochen, die Brokkoliröschen die letzten 3 Minuten mitgaren.',
       'Sahne, Milch und Eier verquirlen, mit Salz, Pfeffer und Muskat würzen.',
       'Nudeln und Brokkoli in eine Form geben, Guss darüber, mit Käse bestreuen.',
-      'Bei 200 °C etwa 25 Minuten goldbraun backen.',
+      'Bei 200 °C Ober-/Unterhitze etwa 25 Minuten goldbraun backen.',
     ],
   },
   {
@@ -488,16 +493,16 @@ Muskat`,
 2 Möhren
 2 Stangen Staudensellerie
 1 Zucchini
-1 Dose weiße Bohnen
+2 Dosen weiße Bohnen
 1 Dose gehackte Tomaten
 1,5 l Gemüsebrühe
-150 g Suppennudeln
+250 g Suppennudeln
 1 TL Oregano
-Parmesan`,
+60 g Parmesan`,
     steps: [
       'Gemüse klein würfeln und in Olivenöl andünsten.',
       'Tomaten, Brühe und Oregano zugeben und 15 Minuten köcheln.',
-      'Bohnen und Nudeln zugeben und garen, bis die Nudeln bissfest sind.',
+      'Abgetropfte Bohnen und Nudeln zugeben und garen, bis die Nudeln bissfest sind.',
       'Mit Salz und Pfeffer abschmecken und mit Parmesan servieren.',
     ],
   },
@@ -514,8 +519,8 @@ Parmesan`,
 300 g TK-Erbsen
 1 Zwiebel
 2 Zehen Knoblauch
-1 Stück Ingwer
-2 EL Currypaste
+1 Stück Ingwer (2 cm)
+2 EL gelbe Currypaste (vegan)
 1 Dose Kokosmilch
 200 ml Gemüsebrühe
 400 g Reis
@@ -572,10 +577,10 @@ Parmesan`,
 1 Zehe Knoblauch
 2 Handvoll Blattsalat`,
     steps: [
-      'Gemüse und abgetropfte Kichererbsen mit Öl, Paprikapulver und Salz bei 200 °C 25 Minuten rösten.',
+      'Gemüse und abgetropfte Kichererbsen mit Öl, Paprikapulver und Salz bei 200 °C Ober-/Unterhitze 25 Minuten rösten.',
       'Quinoa gründlich waschen und in der doppelten Menge Salzwasser 15 Minuten garen.',
       'Tahin mit Zitronensaft, Knoblauch und etwas Wasser cremig rühren.',
-      'Alles in Schalen anrichten – hält sich gut in Meal-Prep-Boxen.',
+      'Blattsalat, Quinoa und Ofengemüse in Schalen anrichten und mit der Tahin-Sauce beträufeln. Für Meal-Prep-Boxen Salat und Sauce getrennt aufbewahren.',
     ],
   },
   {
@@ -610,7 +615,7 @@ Parmesan`,
     title: 'Grünkohl-Eintopf mit Räuchertofu',
     batch: 'big',
     slowCooker: true,
-    notes: 'Slow Cooker: Alles außer den Haferflocken 6–7 Std. auf LOW garen, zum Schluss binden und abschmecken.',
+    notes: 'Slow Cooker: Grünkohl vorher 3 Minuten blanchieren und ausdrücken, damit er in den Topf passt. Alles außer den Haferflocken 6–7 Std. auf LOW garen, zum Schluss binden und abschmecken.',
     effort: 'mittel',
     price: 2,
     carb: 'kartoffeln',
@@ -642,7 +647,7 @@ Muskat`,
     time: 60,
     ingredients: `250 g Cannelloni
 450 g TK-Blattspinat
-250 g Ricotta
+500 g Ricotta
 1 Ei
 2 Zehen Knoblauch
 800 g passierte Tomaten
@@ -652,7 +657,7 @@ Muskat`,
       'Spinat auftauen lassen und gut ausdrücken, mit Ricotta, Ei, Knoblauch, Salz und Muskat mischen.',
       'Die Hälfte der Tomaten in eine Auflaufform geben und würzen.',
       'Cannelloni füllen, in die Form legen und mit den übrigen Tomaten und Mozzarella bedecken.',
-      'Bei 180 °C etwa 35 Minuten backen.',
+      'Bei 180 °C Ober-/Unterhitze etwa 35 Minuten backen.',
     ],
   },
   {
@@ -697,9 +702,9 @@ Muskat`,
 200 g TK-Erbsen
 4 EL Sojasauce
 1 Zehe Knoblauch
-1 Stück Ingwer`,
+1 Stück Ingwer (2 cm)`,
     steps: [
-      'Reis am besten schon am Vortag kochen und abkühlen lassen.',
+      'Reis am besten schon am Vortag kochen, rasch abkühlen lassen und zugedeckt im Kühlschrank aufbewahren.',
       'Gemüse klein schneiden und im Wok mit Knoblauch und Ingwer scharf anbraten.',
       'Reis und Erbsen zugeben und mitbraten, Eier an den Rand schlagen und stocken lassen.',
       'Alles mit Sojasauce mischen und mit Frühlingszwiebeln bestreuen.',
@@ -715,7 +720,7 @@ Muskat`,
     price: 1,
     carb: 'kartoffeln',
     servings: 2,
-    time: 35,
+    time: 50,
     ingredients: `600 g festkochende Kartoffeln
 1 Zwiebel
 4 Eier
@@ -724,7 +729,7 @@ Muskat`,
 ½ Bund Dill
 2 EL Butterschmalz`,
     steps: [
-      'Kartoffeln (am besten vom Vortag) in Scheiben schneiden und in Butterschmalz goldbraun braten, die Zwiebel zum Schluss mitbraten.',
+      'Kartoffeln mit Schale gar kochen (am besten schon am Vortag), pellen und in Scheiben schneiden. In Butterschmalz goldbraun braten, die gewürfelte Zwiebel zum Schluss mitbraten.',
       'Gurke hobeln und mit Joghurt, Dill, Salz und Pfeffer mischen.',
       'Spiegeleier braten und alles zusammen servieren.',
     ],
@@ -785,7 +790,7 @@ Muskat`,
 6 EL Olivenöl
 1 getrocknete Chilischote
 ½ Bund Petersilie
-Parmesan`,
+40 g Parmesan`,
     steps: [
       'Spaghetti in Salzwasser bissfest kochen.',
       'Knoblauch in dünne Scheiben schneiden und mit der zerbröselten Chili im Öl sanft goldgelb werden lassen.',
@@ -796,7 +801,7 @@ Parmesan`,
     id: 'start-kaesespaetzle',
     title: 'Käsespätzle mit Röstzwiebeln',
     batch: 'small',
-    effort: 'mittel',
+    effort: 'leicht',
     price: 2,
     carb: 'nudeln',
     servings: 2,
@@ -809,7 +814,7 @@ Parmesan`,
     steps: [
       'Zwiebeln in Ringe schneiden und in Butter langsam goldbraun braten.',
       'Spätzle in der Pfanne erhitzen und den geriebenen Käse schichtweise unterheben, bis er schmilzt.',
-      'Mit Röstzwiebeln und Schnittlauch servieren, dazu passt ein grüner Salat.',
+      'Mit Röstzwiebeln und Schnittlauch servieren.',
     ],
   },
   {
@@ -827,7 +832,7 @@ Parmesan`,
 1 rote Zwiebel
 80 g Bergkäse`,
     steps: [
-      'Ofen auf 220 °C vorheizen, Teig auf dem Blech ausrollen.',
+      'Ofen auf 220 °C Ober-/Unterhitze vorheizen, Teig auf dem Blech ausrollen.',
       'Schmand mit Salz und Pfeffer verrühren und dünn aufstreichen.',
       'Lauch in feine Ringe, Zwiebel in Streifen schneiden, darauf verteilen, Käse darüber reiben.',
       'Etwa 12 Minuten knusprig backen.',
@@ -891,7 +896,7 @@ Parmesan`,
 50 g Parmesan
 30 g Sonnenblumenkerne
 6 EL Olivenöl
-1 Zitrone`,
+1 Bio-Zitrone`,
     steps: [
       'Spaghetti kochen. Sonnenblumenkerne ohne Fett rösten.',
       'Bärlauch mit Kernen, Parmesan, Öl und etwas Zitronenabrieb zu Pesto pürieren.',
@@ -930,7 +935,7 @@ Parmesan`,
     carb: 'linsen',
     servings: 2,
     time: 30,
-    ingredients: `200 g Tellerlinsen
+    ingredients: `200 g Belugalinsen
 1 rote Zwiebel
 2 Möhren
 100 g Feta
@@ -940,9 +945,9 @@ Parmesan`,
 1 TL Honig
 ½ Bund Petersilie`,
     steps: [
-      'Linsen in Wasser ohne Salz etwa 20 Minuten bissfest garen.',
+      'Linsen in reichlich Wasser ohne Salz 20–25 Minuten bissfest garen und abgießen.',
       'Möhren und Zwiebel fein würfeln, aus Essig, Öl, Senf und Honig ein Dressing rühren.',
-      'Warme Linsen mit Gemüse und Dressing mischen, Feta und Petersilie darüber.',
+      'Warme Linsen mit Gemüse und Dressing mischen, mit Salz und Pfeffer abschmecken, Feta und Petersilie darüber.',
     ],
   },
   {
@@ -962,7 +967,7 @@ Parmesan`,
 ½ Bund Basilikum`,
     steps: [
       'Gnocchi in Olivenöl goldbraun anbraten.',
-      'Tomaten halbieren und mit dem Knoblauch kurz mitbraten.',
+      'Tomaten halbieren und mit dem gehackten Knoblauch kurz mitbraten, salzen und pfeffern.',
       'Mozzarella zerzupfen und darauf schmelzen lassen, mit Basilikum servieren.',
     ],
   },
@@ -973,21 +978,22 @@ Parmesan`,
     effort: 'leicht',
     price: 1,
     carb: 'ohne',
-    servings: 2,
+    servings: 3,
     time: 20,
     flexVeg: { amount: '200 g' },
-    ingredients: `4 Weizentortillas
+    ingredients: `6 Weizentortillas
 1 Dose Kidneybohnen
 1 kleine Dose Mais
 1 TL Kreuzkümmel
 150 g Schmand
 100 g geriebener Käse
 2 Tomaten
+1 Limette
 ½ Eisbergsalat`,
     steps: [
-      'Bohnen mit Mais und Kreuzkümmel in der Pfanne erwärmen und leicht zerdrücken.',
-      'Tomaten würfeln und mit Salz und etwas Limette zu einer Salsa mischen, Salat in Streifen schneiden.',
-      'Tortillas erwärmen und mit Bohnen, Gemüse, Salsa, Schmand und Käse füllen.',
+      'Abgetropfte Bohnen und Mais mit Kreuzkümmel in der Pfanne erwärmen und leicht zerdrücken.',
+      'Tomaten würfeln und mit Salz und etwas Limettensaft zu einer Salsa mischen, Salat und Gemüse in Streifen schneiden.',
+      'Tortillas erwärmen und mit Bohnen, Salat, Gemüse, Salsa, Schmand und Käse füllen.',
     ],
   },
   {
@@ -1044,7 +1050,7 @@ Parmesan`,
     time: 30,
     ingredients: `1 Zwiebel
 1 Zehe Knoblauch
-800 g gehackte Tomaten (Dose)
+2 Dosen gehackte Tomaten
 400 ml Gemüsebrühe
 100 ml Sahne
 1 TL Zucker
@@ -1054,7 +1060,7 @@ Parmesan`,
     steps: [
       'Zwiebel und Knoblauch andünsten, Tomaten und Brühe zugeben und 15 Minuten köcheln.',
       'Fein pürieren, Sahne einrühren und mit Zucker, Salz und Pfeffer abschmecken.',
-      'Toast mit Käse belegen, zusammenklappen und in der Pfanne von beiden Seiten knusprig braten.',
+      'Toast mit Käse belegen, zusammenklappen und in der Pfanne von beiden Seiten knusprig braten. Suppe mit Basilikum bestreuen und mit dem Toast servieren.',
     ],
   },
   {
@@ -1088,7 +1094,7 @@ let cache: Recipe[] | undefined;
 export function starterRecipes(): Recipe[] {
   if (cache) return cache;
   const now = Date.now();
-  const all = [...SAMPLES.map((s, i) => ({ ...s, id: `sample-${i + 1}` })), ...MORE];
+  const all = [...SAMPLES.map((s, i) => ({ ...s, id: `sample-${i + 1}` })), ...MORE, ...MORE_BIG, ...MORE_SMALL];
   cache = all.map((s, i) => ({
     ...s,
     id: s.id!,
@@ -1115,22 +1121,34 @@ export function addStarterRecipes({ includeDeleted = false } = {}): number {
 }
 
 /**
- * Collection recipes stored before the slow-cooker flag existed get it (plus the short
- * instructions) afterwards. Recipes where it was switched off on purpose (false) stay as they are.
+ * Brings collection recipes that are already stored up to date:
+ * - the slow-cooker flag with its short instructions (unless switched off on purpose = false)
+ * - corrected ingredients, steps, times … but only where nobody edited the text
  */
 export function updateStoredStarterRecipes(): number {
   const updates: Recipe[] = [];
   for (const s of starterRecipes()) {
-    if (!s.slowCooker) continue;
     const r = store.get('recipes', s.id);
-    if (!r || !r.sample || r.slowCooker !== undefined) continue;
-    updates.push({
-      ...r,
-      slowCooker: true,
-      notes: r.notes ?? s.notes,
-      carb: r.carb === 'ohne' && s.carb === 'linsen' ? 'linsen' : r.carb,
-    });
+    if (!r || !r.sample) continue;
+    let next = r;
+    if (s.slowCooker && r.slowCooker === undefined) {
+      next = {
+        ...next,
+        slowCooker: true,
+        notes: r.notes ?? s.notes,
+        carb: r.carb === 'ohne' && s.carb === 'linsen' ? 'linsen' : r.carb,
+      };
+    }
+    const shipped = SHIPPED[s.id];
+    if (shipped && fingerprint(r) === shipped.text) {
+      if (fingerprint(s) !== shipped.text) next = { ...next, ingredients: s.ingredients, steps: s.steps };
+      // ratings, portions … that were changed by hand stay
+      for (const key of Object.keys(shipped.was ?? {}) as (keyof NonNullable<typeof shipped.was>)[]) {
+        if (next[key] === shipped.was![key]) next = { ...next, [key]: s[key] };
+      }
+    }
+    if (next !== r) updates.push(next);
   }
-  if (updates.length) store.batch(() => updates.forEach((u) => store.put('recipes', u.id, u)));
+  if (updates.length) store.batch(() => updates.forEach((u) => store.amend('recipes', u.id, u)));
   return updates.length;
 }

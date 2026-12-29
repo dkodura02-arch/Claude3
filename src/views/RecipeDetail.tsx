@@ -1,21 +1,28 @@
+import { useState } from 'react';
 import { ArrowLeft, CalendarPlus, ExternalLink, Heart, Pencil, Trash2 } from 'lucide-react';
 import { navigate, useApp } from '../AppState';
+import { MissingHint } from '../components/MissingHint';
+import { PickButton } from '../components/Picks';
+import { PortionStepper } from '../components/Portions';
 import { RecipeBadges, RecipeImage } from '../components/ui';
-import { isoWeekNumber, weekMonth, weeksBetween } from '../lib/dates';
+import { currentWeek, isoWeekNumber, weekMonth, weeksBetween } from '../lib/dates';
 import { useCollection, useDoc } from '../lib/hooks';
-import { formatQty } from '../lib/ingredients';
+import { itemKey } from '../lib/ingredients';
 import { MONTHS_SHORT } from '../lib/labels';
+import { baseServings, hasAmounts, scaledQty, scaledText, withDish, withServings } from '../lib/portions';
 import { formatMonths, produceInSeason, recipeSeason, recipeSeasonMonths } from '../lib/season';
+import { FLEX_KEY, plannedDishes, savePlan, setUnplannedServings, slotOf, unplannedServings, type Dish } from '../lib/shopping';
 import { isVegetable } from '../lib/shuffle';
 import { store } from '../lib/store';
-import type { Recipe } from '../lib/types';
 
 export function RecipeDetail({ id }: { id: string }) {
   const { week, showToast } = useApp();
   const recipe = useDoc('recipes', id);
   const plans = useCollection('plans');
   const pantry = useCollection('pantry');
+  useCollection('shoppick');
   const month = weekMonth(week);
+  const [chosen, setChosen] = useState<number | null>(null);
 
   if (!recipe) {
     return (
@@ -40,10 +47,22 @@ export function RecipeDetail({ id }: { id: string }) {
   const seasonMonths = recipeSeasonMonths(recipe);
   const strictNames = [...season.hits, ...season.misses].filter((p) => p.strict).map((p) => p.name);
 
+  // Planned for the week on screen or the running one (at weekends the app already shows the next)?
+  // Then portions and picked ingredients belong to that plan, otherwise only to this recipe.
+  const planned = [week, currentWeek()].map((w) => plans.find((p) => p.week === w)).find((p) => slotOf(p, id));
+  const base = baseServings(recipe);
+  const dish: Dish = plannedDishes(planned, [recipe])[0] ?? { recipe, servings: chosen ?? unplannedServings(id) ?? base };
+  const { servings } = dish;
+  const factor = servings / base;
+  const setServings = (n: number) => {
+    setChosen(n);
+    if (planned) store.put('plans', planned.week, withServings(planned, slotOf(planned, id)!, n));
+    else setUnplannedServings(id, n);
+  };
+
   const planIt = () => {
-    const plan = plans.find((p) => p.week === week) ?? { week };
-    store.put('plans', week, { ...plan, [recipe.batch]: recipe.id });
-    showToast(`Für KW ${isoWeekNumber(week)} eingeplant`);
+    savePlan(withDish(plans.find((p) => p.week === week) ?? { week }, recipe.batch, id, servings));
+    showToast(`Für KW ${isoWeekNumber(week)} eingeplant · ${servings} ${servings === 1 ? 'Portion' : 'Portionen'}`);
   };
 
   const remove = () => {
@@ -84,7 +103,7 @@ export function RecipeDetail({ id }: { id: string }) {
         <div className="meta-grid">
           <div className="meta">
             <small>Portionen</small>
-            <strong>{recipe.servings ?? '–'}</strong>
+            <strong>{servings}</strong>
           </div>
           <div className="meta">
             <small>Zeit</small>
@@ -96,9 +115,12 @@ export function RecipeDetail({ id }: { id: string }) {
           </div>
         </div>
         <div className="row wrap">
-          <button className="btn primary" onClick={planIt}>
-            <CalendarPlus size={18} /> In KW {isoWeekNumber(week)} einplanen
-          </button>
+          {planned && <span className="badge season">In KW {isoWeekNumber(planned.week)} eingeplant</span>}
+          {planned?.week !== week && (
+            <button className="btn primary" onClick={planIt}>
+              <CalendarPlus size={18} /> In KW {isoWeekNumber(week)} einplanen
+            </button>
+          )}
           {recipe.sourceUrl && (
             <a className="btn soft" href={recipe.sourceUrl} target="_blank" rel="noreferrer">
               <ExternalLink size={16} /> Quelle
@@ -116,16 +138,31 @@ export function RecipeDetail({ id }: { id: string }) {
       <div className="page" style={{ paddingTop: 20 }}>
         <section className="card card-pad stack">
           <h2>Zutaten</h2>
-          {recipe.flexVeg && <FlexVegBox recipe={recipe} month={month} pantry={pantry.map((p) => p.name)} />}
+          <PortionStepper value={servings} onChange={setServings} />
+          {factor !== 1 && (
+            <div className="row small muted" style={{ justifyContent: 'space-between' }}>
+              <span>Umgerechnet von {base} auf {servings}. Garzeiten können etwas abweichen.</span>
+              <button className="btn ghost sm" onClick={() => setServings(base)}>
+                Zurück auf {base}
+              </button>
+            </div>
+          )}
+          <MissingHint recipe={recipe} />
+          {(recipe.ingredients.length > 0 || recipe.flexVeg) && (
+            <p className="hint" style={{ margin: 0 }}>
+              <strong>+</strong> setzt eine Zutat auf die Einkaufsliste.
+            </p>
+          )}
+          {recipe.flexVeg && <FlexVegBox dish={dish} month={month} pantry={pantry.map((p) => p.name)} factor={factor} />}
           {recipe.ingredients.length ? (
             <ul className="ing-list">
               {recipe.ingredients.map((ing, i) => (
                 <li key={i}>
-                  <span className="ing-qty">{ing.qty !== undefined ? formatQty(ing.qty, ing.unit ?? '') : ''}</span>
-                  <span>
-                    {ing.name}
+                  <span className="ing-name">
+                    {ing.qty !== undefined && <span className="ing-qty">{scaledQty(ing.qty, ing.unit, factor)}</span>} {ing.name}
                     {ing.note && <span className="ing-note"> · {ing.note}</span>}
                   </span>
+                  <PickButton dish={dish} itemKey={itemKey(ing.name)} name={ing.name} />
                 </li>
               ))}
             </ul>
@@ -137,6 +174,11 @@ export function RecipeDetail({ id }: { id: string }) {
         {recipe.steps.length > 0 && (
           <section className="card card-pad stack">
             <h2>Zubereitung</h2>
+            {factor !== 1 && hasAmounts(recipe.steps) && (
+              <p className="hint" style={{ margin: 0 }}>
+                Mengen im Text gelten weiter für {base} {base === 1 ? 'Portion' : 'Portionen'}.
+              </p>
+            )}
             <ol className="steps">
               {recipe.steps.map((s, i) => (
                 <li key={i} className={s.endsWith(':') && s.length < 60 ? 'heading' : ''}>
@@ -175,17 +217,21 @@ function lastLabel(weeks: number) {
   return `vor ${weeks} Wo.`;
 }
 
-export function FlexVegBox({ recipe, month, pantry }: { recipe: Recipe; month: number; pantry: string[] }) {
+function FlexVegBox({ dish, month, pantry, factor }: { dish: Dish; month: number; pantry: string[]; factor: number }) {
+  const amount = scaledText(dish.recipe.flexVeg?.amount, factor);
   const atHome = pantry.filter(isVegetable);
   const seasonal = produceInSeason(month, 'gemuese')
     .sort((a, b) => Number(!!b.strict) - Number(!!a.strict))
     .slice(0, 6)
     .map((p) => p.name);
   return (
-    <div className="flex-box">
-      <strong>+ {recipe.flexVeg?.amount ? `${recipe.flexVeg.amount} ` : ''}Gemüse nach Wahl</strong>
-      {atHome.length > 0 && <div>Habt ihr da: {atHome.join(', ')}</div>}
-      <div className="small">Gerade Saison: {seasonal.join(', ')}</div>
+    <div className="flex-box row">
+      <div style={{ flex: 1 }}>
+        <strong>{amount ? `${amount} ` : ''}Gemüse nach Wahl</strong>
+        {atHome.length > 0 && <div>Habt ihr da: {atHome.join(', ')}</div>}
+        <div className="small">Gerade Saison: {seasonal.join(', ')}</div>
+      </div>
+      <PickButton dish={dish} itemKey={FLEX_KEY} name="Gemüse nach Wahl" />
     </div>
   );
 }

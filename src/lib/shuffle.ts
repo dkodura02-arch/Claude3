@@ -2,6 +2,7 @@ import { matchesPantry } from './ingredients';
 import { effortLevel } from './labels';
 import { findProduce, recipeSeason, seasonFactor } from './season';
 import { weekMonth, weeksBetween } from './dates';
+import { withDish } from './portions';
 import type { Batch, Carb, Effort, Price, Recipe, WeekPlan } from './types';
 
 export interface ShuffleFilters {
@@ -281,7 +282,7 @@ export function shuffleWeek(
   seen: Partial<Record<Slot, string[]>> = {},
 ): ShuffleResult {
   const byId = new Map(ctx.recipes.map((r) => [r.id, r]));
-  const next: WeekPlan = { ...plan, week: ctx.week };
+  let next: WeekPlan = { ...plan, week: ctx.week };
   const picks: ShuffleResult['picks'] = {};
   const doBig = (!only || only === 'big') && !plan.lockBig;
   const doSmall = (!only || only === 'small') && !plan.lockSmall;
@@ -301,7 +302,7 @@ export function shuffleWeek(
     if (!pick) pick = pickBig(ctx, { exclude: plan.big ? [plan.big] : [], otherCarb, other });
     if (!pick && plan.big) pick = pickBig(ctx, { otherCarb, other });
     picks.big = pick;
-    if (pick) next.big = pick.recipe.id;
+    if (pick) next = withDish(next, 'big', pick.recipe.id);
   }
   if (doSmall) {
     const other = next.big ? byId.get(next.big) : undefined;
@@ -310,7 +311,7 @@ export function shuffleWeek(
     if (!pick) pick = pickSmall(ctx, { exclude: plan.small ? [plan.small] : [], otherCarb, other });
     if (!pick && plan.small) pick = pickSmall(ctx, { otherCarb, other });
     picks.small = pick;
-    if (pick) next.small = pick.recipe.id;
+    if (pick) next = withDish(next, 'small', pick.recipe.id);
   }
   return { plan: next, picks };
 }

@@ -64,13 +64,13 @@ describe('sync between two phones', () => {
   it('keeps both changes when both edit different things at the same time', async () => {
     const a = await device();
     const b = await device();
-    a.put('shopcheck', 'w|milch', { checked: true });
-    b.put('shopcheck', 'w|brot', { checked: true });
+    a.put('shoppick', 'w|r|milch', { checked: true, at: 1 });
+    b.put('shoppick', 'w|r|brot', { checked: true, at: 1 });
     await a.sync();
     await b.sync();
     await a.sync();
-    expect(a.get('shopcheck', 'w|brot')?.checked).toBe(true);
-    expect(b.get('shopcheck', 'w|milch')?.checked).toBe(true);
+    expect(a.get('shoppick', 'w|r|brot')?.checked).toBe(true);
+    expect(b.get('shoppick', 'w|r|milch')?.checked).toBe(true);
   });
 
   it('newest edit of the same recipe wins on both phones', async () => {
@@ -92,6 +92,31 @@ describe('sync between two phones', () => {
     expect(a.get('recipes', 'r')?.title).toBe('Neu von B');
     expect(b.get('recipes', 'r')?.title).toBe('Neu von B');
     expect(a.pendingCount).toBe(0);
+  });
+
+  it('an automatic correction reaches the other phone but never beats a real edit', async () => {
+    const a = await device();
+    const b = await device();
+    a.put('recipes', 'r', recipe('r', 'Alt'));
+    a.put('recipes', 'q', recipe('q', 'Alt'));
+    await a.sync();
+    await b.sync();
+
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10_000);
+    b.put('recipes', 'r', recipe('r', 'Von Hand geändert'));
+    await b.sync();
+    // phone A does not know about that edit yet
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 20_000);
+    a.amend('recipes', 'r', recipe('r', 'Automatisch korrigiert'));
+    a.amend('recipes', 'q', recipe('q', 'Automatisch korrigiert'));
+    await a.sync();
+    await b.sync();
+    for (const phone of [a, b]) {
+      expect(phone.get('recipes', 'r')?.title).toBe('Von Hand geändert');
+      expect(phone.get('recipes', 'q')?.title).toBe('Automatisch korrigiert');
+      expect(phone.pendingCount).toBe(0);
+    }
+    vi.restoreAllMocks();
   });
 
   it('keeps working offline and catches up later', async () => {

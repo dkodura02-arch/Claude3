@@ -45,6 +45,7 @@ const UNIT_ALIASES: Record<string, string[]> = {
   Kugel: ['kugel', 'kugeln'],
   Netz: ['netz'],
   Schale: ['schale', 'schalen'],
+  Rolle: ['rolle', 'rollen'],
 };
 
 const UNIT_LOOKUP = new Map<string, string>();
@@ -82,6 +83,14 @@ export function parseIngredient(line: string): Ingredient {
     rest = rest.slice(m[0].length);
   }
 
+  // "1 kleine Dose Mais": size in front of the unit
+  let size: string | undefined;
+  const sm = rest.match(/^(kleine[rs]?|große[rs]?|mittelgroße[rs]?)\s+([A-Za-zÄÖÜäöüß]+)\.?\s/);
+  if (sm && UNIT_LOOKUP.has(sm[2].toLowerCase())) {
+    size = sm[1];
+    rest = rest.slice(size.length).trim();
+  }
+
   let unit: string | undefined;
   const um = rest.match(/^([A-Za-zÄÖÜäöüß]+)\.?(?=\s|$)/);
   if (um) {
@@ -104,7 +113,7 @@ export function parseIngredient(line: string): Ingredient {
 
   rest = rest.replace(/^(von|vom|der|die|das)\s+/i, '');
   let note: string | undefined;
-  const notes: string[] = [];
+  const notes: string[] = size ? [size] : [];
   rest = rest.replace(/\(([^)]*)\)/g, (_, n: string) => {
     notes.push(n.trim());
     return ' ';
@@ -136,11 +145,22 @@ export function parseIngredientLines(text: string): Ingredient[] {
 export function ingredientKey(name: string): string {
   const words = name
     .toLowerCase()
-    .replace(/[^a-zäöüß\s-]/g, ' ')
+    .replace(/[^a-zß-ÿ\s-]/g, ' ')
+    .replace(/(^|\s)bio-/g, '$1')
     .split(/\s+/)
     .filter(Boolean)
     .filter((w) => !STOPWORDS.has(w));
   return words.map(stem).join(' ');
+}
+
+/** Key under which an ingredient is merged on the shopping list */
+export const itemKey = (name: string): string => ingredientKey(name) || name.toLowerCase();
+
+/** What matters in the shop – "(vorgegart)", a "kleine" Dose – but not ", fein gehackt" */
+export function shopNote(ing: Ingredient): string | undefined {
+  const size = ing.unit && ing.note?.match(/^(kleine|große|mittelgroße)[rs]?(?=,|$)/)?.[0];
+  const brackets = [...ing.text.matchAll(/\(([^)]+)\)/g)].map((m) => m[1].trim());
+  return [size, ...brackets].filter(Boolean).join(', ') || undefined;
 }
 
 const STOPWORDS = new Set([
@@ -166,7 +186,23 @@ const STOPWORDS = new Set([
   'optional',
 ]);
 
-function stem(w: string): string {
+/** Plurals the stemmer can't handle, and second names for the same thing */
+const SAME_WORD: Record<string, string> = {
+  eier: 'ei',
+  äpfel: 'apfel',
+  nüsse: 'nuss',
+  walnüsse: 'walnuss',
+  haselnüsse: 'haselnuss',
+  lorbeerblätter: 'lorbeerblatt',
+  paprikaschote: 'paprika',
+  paprikaschoten: 'paprika',
+  karotte: 'möhre',
+  karotten: 'möhre',
+  porree: 'lauch',
+};
+
+function stem(word: string): string {
+  const w = SAME_WORD[word] ?? word;
   if (w.length <= 4) return w;
   return w.replace(/(en|n|e|s)$/, '');
 }
@@ -200,6 +236,7 @@ const PLURAL_UNITS: Record<string, string> = {
   Glas: 'Gläser',
   Kopf: 'Köpfe',
   Schale: 'Schalen',
+  Rolle: 'Rollen',
 };
 
 export function formatQty(qty: number, unit: string): string {
@@ -223,35 +260,52 @@ export interface AggregatedItem {
   name: string;
   /** Formatted quantities, e.g. ["600 g", "2 Stück"] */
   amounts: string[];
-  /** Original lines without a quantity ("Salz", "Pfeffer") */
+  /** What to look out for when buying, e.g. ["vorgegart"] */
+  notes: string[];
+  /** Titles of the dishes that need it */
   sources: string[];
   category: Category;
 }
 
-/** Merge ingredient lists: same ingredient + compatible unit gets summed. */
-export function aggregate(lists: { ingredients: Ingredient[]; from: string }[]): AggregatedItem[] {
-  const byKey = new Map<string, { name: string; qty: Map<string, number>; free: boolean; sources: Set<string> }>();
+/** Weights, volumes and spoons can be bought/used in any amount; pieces, cans and bunches only whole. */
+const DIVISIBLE = new Set(['g', 'ml', 'EL', 'TL', 'Prise', 'Msp', 'Schuss', 'Tropfen', 'cm', 'Tasse', 'Handvoll']);
+
+function roundForShopping(qty: number, unit: string): number {
+  if (unit === 'g' || unit === 'ml') return qty < 20 ? Math.ceil(qty) : Math.ceil(qty / 5 - 1e-9) * 5;
+  if (DIVISIBLE.has(unit)) return Math.ceil(qty * 2 - 1e-9) / 2;
+  return Math.ceil(qty - 1e-9);
+}
+
+/**
+ * Merge ingredient lists: same ingredient + compatible unit gets summed. `factor` scales a dish
+ * to the planned portions. Pieces are rounded up – nobody sells one and a half cucumbers.
+ */
+export function aggregate(lists: { ingredients: Ingredient[]; from: string; factor?: number }[]): AggregatedItem[] {
+  const byKey = new Map<string, { name: string; qty: Map<string, number>; notes: Set<string>; sources: Set<string> }>();
   for (const list of lists) {
     for (const ing of list.ingredients) {
-      const key = ingredientKey(ing.name) || ing.name.toLowerCase();
+      const key = itemKey(ing.name);
       let entry = byKey.get(key);
       if (!entry) {
-        entry = { name: ing.name, qty: new Map(), free: false, sources: new Set() };
+        entry = { name: ing.name, qty: new Map(), notes: new Set(), sources: new Set() };
         byKey.set(key, entry);
       }
+      // "Zitrone" for one dish, "Bio-Zitrone" for the other: buy organic ones. "Ei" and "Eier": Eier
+      if (/^bio\b/i.test(ing.name) || ing.name.startsWith(entry.name)) entry.name = ing.name;
       entry.sources.add(list.from);
+      const note = shopNote(ing);
+      if (note) entry.notes.add(note);
       if (ing.qty !== undefined) {
         const [u, f] = baseUnit(ing.unit);
-        entry.qty.set(u, (entry.qty.get(u) ?? 0) + ing.qty * f);
-      } else {
-        entry.free = true;
+        entry.qty.set(u, (entry.qty.get(u) ?? 0) + ing.qty * f * (list.factor ?? 1));
       }
     }
   }
   const out: AggregatedItem[] = [];
   for (const [key, e] of byKey) {
-    const amounts = [...e.qty.entries()].map(([u, q]) => formatQty(q, u));
-    out.push({ key, name: e.name, amounts, sources: [...e.sources], category: categorize(e.name) });
+    const amounts = [...e.qty.entries()].map(([u, q]) => formatQty(roundForShopping(q, u), u));
+    const category = e.notes.has('Kühlregal') ? 'kuehl' : categorize(e.name);
+    out.push({ key, name: e.name, amounts, notes: [...e.notes], sources: [...e.sources], category });
   }
   return out;
 }
@@ -290,6 +344,13 @@ export const CATEGORY_ORDER: Category[] = [
 
 const CATEGORY_WORDS: [Category, string[]][] = [
   ['tk', [' tk ', 'tiefgekühlt', 'tiefkühl', 'gefroren']],
+  // exceptions first: words that contain another category's word ("mehligkochende Kartoffeln", "Preiselbeeren")
+  ['gemuese', ['kartoffel', 'grüne bohnen', 'buschbohnen', 'pak choi', 'salbei', 'wirsing', 'paprikaschote', 'knoblauch']],
+  ['konserven', ['bohnen', 'stückige tomaten', 'getrocknete tomaten', 'apfelmus', 'gewürzgurke', 'erdnussbutter', 'erdnussmus', 'preiselbeer', 'oliven ', 'röster', 'kompott', 'ananas', 'kapern', 'sauerkraut', 'jackfruit']],
+  ['trocken', ['schälerbsen', 'sojagranulat', 'spätzle', 'schupfnudel', 'noriblatt', 'nori ']],
+  ['gewuerze', ['kräuter der provence', 'majoran', 'kümmel', 'ras el hanout', 'ajvar', 'gochujang', 'misopaste', 'hollandaise', 'tikka', 'sambal', 'gewürz']],
+  ['kuehl', ['gouda', 'cheddar', 'gorgonzola', 'camembert', 'emmentaler', 'hummus', 'flammkuchenteig', 'tortellini', 'erdnussmilch']],
+  ['backen', ['baguette', 'ciabatta', 'burgerbrötchen', 'naan', 'pita']],
   [
     'konserven',
     ['dose', 'passiert', 'gehackte tomaten', 'tomatenmark', 'kokosmilch', 'kichererbsen', 'kidney', 'mais', 'glas', 'eingelegt', 'pizzatomaten', 'polpa'],
@@ -304,7 +365,7 @@ const CATEGORY_WORDS: [Category, string[]][] = [
   ],
   [
     'trocken',
-    ['nudel', 'spaghetti', 'penne', 'pasta', 'fusilli', 'tagliatelle', 'linguine', 'lasagne', 'reis', 'risotto', 'bulgur', 'couscous', 'quinoa', 'linsen', 'haferflocken', 'nüsse', 'mandeln', 'cashew', 'erdnüsse', 'sesam', 'kerne', 'rosinen', 'orzo', 'polenta', 'graupen', ' mie '],
+    ['nudel', 'spaghetti', 'penne', 'pasta', 'fusilli', 'tagliatelle', 'linguine', 'lasagne', 'reis', 'risotto', 'bulgur', 'couscous', 'quinoa', 'linsen', 'haferflocken', 'nüsse', 'mandeln', 'cashew', 'erdnüsse', 'sesam', 'kerne', 'rosinen', 'orzo', 'polenta', 'graupen', ' mie ', 'cannelloni', 'farfalle', 'rigatoni', 'makkaroni', 'ramen', 'udon'],
   ],
   ['backen', ['mehl', 'hefe', 'backpulver', 'brot', 'brötchen', 'toast', 'semmel', 'tortilla', 'wraps', 'fladenbrot', 'stärke', 'paniermehl', 'semmelbrösel']],
   [
@@ -315,23 +376,30 @@ const CATEGORY_WORDS: [Category, string[]][] = [
 
 export function categorize(name: string): Category {
   // Padded so that entries written with spaces (" ei ") match whole words only
-  const n = ` ${name.toLowerCase().replace(/[^a-zäöüß]+/g, ' ')} `;
+  const n = ` ${name.toLowerCase().replace(/[^a-zß-ÿ]+/g, ' ')} `;
   for (const [cat, words] of CATEGORY_WORDS) {
     if (words.some((w) => n.includes(w))) return cat;
   }
   return 'sonstiges';
 }
 
-/** Does the ingredient name refer to the given pantry item (e.g. "Brokkoli" vs "1 Brokkoli, in Röschen")? */
+/** End like another ingredient, but are something else: garlic is no leek */
+const FALSE_FRIENDS = ['knoblauch', 'schnittlauch', 'bärlauch', 'süßkartoffel', 'frühlingszwiebel', 'lauchzwiebel', 'schupfnudel', 'buttermilch', 'kräuterbutter'];
+
+const withoutFrozen = (name: string) => name.replace(/^tk[\s-]+/i, '');
+
+/** Does the ingredient name refer to the given pantry item, or to a kind of it ("Cherrytomaten" ~ "Tomaten")? */
 export function matchesPantry(ingredientName: string, pantryName: string): boolean {
-  const a = ingredientKey(ingredientName);
-  const b = ingredientKey(pantryName);
+  const ingredient = withoutFrozen(ingredientName);
+  const item = withoutFrozen(pantryName);
+  const a = ingredientKey(ingredient);
+  const b = ingredientKey(item);
   if (!a || !b) return false;
   if (a === b) return true;
-  // whole-word containment both ways: "cherry tomat" ~ "tomat"
   const aw = a.split(' ');
-  const bw = b.split(' ');
-  return bw.every((w) => aw.some((x) => x === w || (w.length >= 5 && x.endsWith(w))));
+  const contained = b.split(' ').every((w) => aw.some((x) => x === w || (w.length >= 5 && x.endsWith(w) && !FALSE_FRIENDS.includes(x))));
+  // fresh tomatoes aren't canned ones, milk isn't coconut milk
+  return contained && categorize(ingredient) === categorize(item);
 }
 
 const LEGUME_WORDS = ['linse', 'kichererbse', 'bohne', 'schälerbse', 'gelbe erbse', 'erbsenmehl', 'edamame', 'lupine', 'hummus', 'falafel'];
