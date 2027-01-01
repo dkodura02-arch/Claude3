@@ -1,5 +1,7 @@
 import { isLegume, parseIngredient } from './ingredients';
-import type { Batch, Carb, Effort, Ingredient } from './types';
+import type { Carb, Effort, Ingredient } from './types';
+import type { ScannedPage } from './scan';
+import type { Doubt } from './scan/recipe';
 
 export interface ImportedRecipe {
   title: string;
@@ -10,6 +12,8 @@ export interface ImportedRecipe {
   ingredients: Ingredient[];
   steps: string[];
   notes?: string;
+  /** Read from photos of a cookbook: the pages and the places to check */
+  scan?: { pages: ScannedPage[]; doubts: Doubt[] };
 }
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
@@ -295,8 +299,4 @@ export function guessEffort(time?: number): Effort {
   if (time <= 30) return 'leicht';
   if (time <= 75) return 'mittel';
   return 'aufwendig';
-}
-
-export function guessBatch(servingsN?: number): Batch {
-  return servingsN && servingsN >= 4 ? 'big' : 'small';
 }

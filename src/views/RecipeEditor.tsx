@@ -1,12 +1,14 @@
-import { useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Camera, ImagePlus, Leaf, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Camera, ImagePlus, Leaf, Lightbulb, Trash2 } from 'lucide-react';
 import { navigate, useApp } from '../AppState';
+import { ScanCheck } from '../components/ScanCheck';
 import { RecipeImage, Segmented } from '../components/ui';
+import { suggestBatch } from '../lib/batch';
 import { uid, useDoc } from '../lib/hooks';
 import { compressImage } from '../lib/image';
-import { guessBatch, guessCarb, guessEffort, type ImportedRecipe } from '../lib/importer';
+import { guessCarb, guessEffort, type ImportedRecipe } from '../lib/importer';
 import { formatQty, parseIngredientLines } from '../lib/ingredients';
-import { BATCHES, CARBS, EFFORTS, MONTHS_SHORT, PRICES, PRICE_WORDS } from '../lib/labels';
+import { BATCHES, batchLabel, CARBS, EFFORTS, MONTHS_SHORT, PRICES, PRICE_WORDS } from '../lib/labels';
 import { findProduce, formatMonths, recipeSeasonMonths } from '../lib/season';
 import { store } from '../lib/store';
 import type { Batch, Carb, Effort, Ingredient, Price, Recipe, RecipeImage as Img } from '../lib/types';
@@ -42,7 +44,7 @@ function initial(recipe: Recipe | undefined, draft: ImportedRecipe | null) {
     sourceUrl: d?.sourceUrl ?? '',
     servings: d?.servings ? String(d.servings) : '',
     time: d?.time ? String(d.time) : '',
-    batch: guessBatch(d?.servings) as Batch,
+    batch: (d ? suggestBatch(d).batch : 'small') as Batch,
     effort: guessEffort(d?.time) as Effort,
     price: 2 as Price,
     carb: d ? guessCarb(d.ingredients) : ('ohne' as Carb),
@@ -71,6 +73,26 @@ export function RecipeEditor({ id }: { id?: string }) {
     () => [...new Set(parsed.map((i) => findProduce(i.name)).filter((p) => p?.strict).map((p) => p!.name))],
     [parsed],
   );
+  // proposed until somebody decides for themselves
+  const [batchChosen, setBatchChosen] = useState(!!existing);
+  const proposal = useMemo(
+    () => suggestBatch({ title: f.title, ingredients: parsed, steps: f.steps.split('\n'), notes: f.notes, servings: Number(f.servings) || undefined }),
+    [f.title, parsed, f.steps, f.notes, f.servings],
+  );
+  const batch = batchChosen ? f.batch : proposal.batch;
+
+  // The photos of a scanned page are only needed for checking. Freed a moment later, because React
+  // may mount the editor twice during development.
+  const [scan] = useState(existing ? undefined : draft?.scan);
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+      setTimeout(() => !shown.current && scan?.pages.forEach((p) => URL.revokeObjectURL(p.url)), 1000);
+    };
+  }, [scan]);
+
   const suggestedCarb = useMemo(() => guessCarb(parsed), [parsed]);
 
   if (id && !existing) {
@@ -109,7 +131,7 @@ export function RecipeEditor({ id }: { id?: string }) {
       sourceUrl: f.sourceUrl.trim() || undefined,
       servings: Number(f.servings) || undefined,
       time: Number(f.time) || undefined,
-      batch: f.batch,
+      batch,
       effort: f.effort,
       price: f.price,
       carb: f.carb,
@@ -164,6 +186,18 @@ export function RecipeEditor({ id }: { id?: string }) {
         <h2 style={{ flex: 1 }}>{existing ? 'Rezept bearbeiten' : 'Neues Rezept'}</h2>
       </div>
 
+      {scan && (
+        <ScanCheck
+          scan={scan}
+          lists={{ ingredients: f.ingredients, steps: f.steps }}
+          onReplace={(part, from, to) => {
+            const lines = f[part].split('\n');
+            const i = lines.indexOf(from);
+            if (i >= 0) set(part, lines.map((l, k) => (k === i ? to : l)).join('\n'));
+          }}
+        />
+      )}
+
       <div className={`image-pick ${f.image ? 'has' : ''}`} onClick={() => fileRef.current?.click()}>
         {f.image ? (
           <>
@@ -200,7 +234,22 @@ export function RecipeEditor({ id }: { id?: string }) {
 
       <div className="field">
         <span className="field-label">Typ</span>
-        <Segmented value={f.batch} onChange={(v) => set('batch', v)} options={BATCHES.map((b) => ({ id: b.id, label: b.label, hint: b.hint }))} />
+        <Segmented
+          value={batch}
+          onChange={(v) => {
+            set('batch', v);
+            setBatchChosen(true);
+          }}
+          options={BATCHES.map((b) => ({ id: b.id, label: b.label, hint: b.hint }))}
+        />
+        {!existing && f.title.trim() && (
+          <span className="hint batch-hint">
+            <Lightbulb size={18} />
+            <span>
+              Vorschlag: <strong>{batchLabel(proposal.batch)}</strong> – {proposal.reason}
+            </span>
+          </span>
+        )}
       </div>
 
       <div className="field">

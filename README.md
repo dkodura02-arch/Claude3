@@ -16,6 +16,8 @@ Unser Wochen-Kochplaner: Rezepte mit Bild und Zutaten, Saisonkalender, Shuffle-M
   - Einzeln neu würfeln, festhalten oder selbst wählen.
   - Filter direkt über dem Würfel-Knopf: **Aufwand** (z. B. „Nur leicht“, wenn wenig Zeit ist), **Slow Cooker** für den Big Batch (nur mit / ohne) und Preis.
 - **Rezepte:** per Link (Chefkoch, KptnCook, Lecker, Blogs …), als **PDF** (z. B. Export aus einer Kochbuch-App – auch mehrere Dateien oder Rezepte auf einmal), als eingefügter Text oder von Hand mit Foto. Jedes Rezept hat **Typ** (Big/Small Batch), **Aufwand** (leicht/mittel/aufwendig), **Preis** (1–5 €), **Kohlenhydrat** und optional **flexibles Gemüse** und **Slow Cooker**. Rezepte mit Hülsenfrüchten werden automatisch markiert.
+- **Aus dem Kochbuch:** Seite mit der Kamera scannen oder ein vorhandenes Foto auswählen, die App macht daraus ein Rezept (Titel, Zutaten, Schritte, Portionen, Zeit). Unsichere Stellen zeigt sie neben dem Ausschnitt aus dem Foto zum Prüfen. Die Texterkennung läuft auf dem Gerät, ohne Konto; beim ersten Mal lädt sie etwa 10 MB, danach geht es auch offline.
+- **Big oder Small Batch:** Bei neuen Rezepten schlägt die App den Typ mit kurzer Begründung vor, ihr könnt ihn jederzeit umstellen.
 - **Portionen:** Jedes Rezept zeigt, für wie viele Portionen es gedacht ist. Mit − und + rechnet die App alle Mengen um, im Rezept genauso wie im Wochenplan und beim Einkaufen.
 - **Rezeptsammlung:** über 100 einfache, günstige Gerichte ohne Fleisch zum Starten – einzeln löschbar, gelöschte kommen nicht wieder. Korrekturen an der Sammlung kommen automatisch an, aber nur bei Rezepten, die ihr nicht selbst geändert habt.
 - **Zutaten-Check:** Steht im Text eine Zutat, die in der Zutatenliste fehlt (z. B. nach einem Import), weist die App darauf hin und ergänzt sie auf Wunsch.
@@ -66,6 +68,8 @@ Aufbau:
 - `src/lib/shuffle.ts`: Würfel-Logik (Regeln siehe oben)
 - `src/lib/season.ts`: Saisonkalender
 - `src/lib/importer.ts`: Rezept-Import (schema.org/JSON-LD, Microdata, Freitext)
+- `src/lib/scan/`: Kochbuchseite → Rezept: Zeilen finden (`lines.ts`), lesen (`worker.ts`, `read.ts`), Lesefehler korrigieren (`fix.ts`), Seitenaufbau (`page.ts`), Rezept zusammensetzen (`recipe.ts`). Herkunft und Lizenz der Modelle: `src/lib/scan/models/README.md`
+- `src/lib/batch.ts`: Vorschlag Big/Small Batch
 - `src/lib/ingredients.ts`: Zutaten erkennen, zusammenfassen, Supermarkt-Bereiche
 - `src/lib/portions.ts`: Portionen umrechnen
 - `src/lib/shopping.ts`: Zutaten auswählen, Einkaufsliste

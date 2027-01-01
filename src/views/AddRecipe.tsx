@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ClipboardPaste, FileText, Link2, Loader2, PenLine } from 'lucide-react';
+import { ArrowLeft, BookOpen, ClipboardPaste, FileText, Link2, Loader2, PenLine } from 'lucide-react';
 import { navigate, useApp } from '../AppState';
 import { RecipeEditor } from './RecipeEditor';
+import { ScanRecipe } from './ScanRecipe';
 import { Segmented } from '../components/ui';
 import { errorMessage } from '../lib/api';
 import { uid } from '../lib/hooks';
-import { guessBatch, guessCarb, guessEffort, parseRecipeHtml, parseRecipeText, type ImportedRecipe } from '../lib/importer';
+import { suggestBatch } from '../lib/batch';
+import { guessCarb, guessEffort, parseRecipeHtml, parseRecipeText, type ImportedRecipe } from '../lib/importer';
 import { recipesFromPdf } from '../lib/pdf';
 import { store } from '../lib/store';
 import type { Batch, Recipe } from '../lib/types';
 
-type Stage = 'choose' | 'link' | 'text' | 'edit' | 'bulk';
+type Stage = 'choose' | 'scan' | 'link' | 'text' | 'edit' | 'bulk';
 
 interface BulkItem {
   recipe: ImportedRecipe;
@@ -76,9 +78,13 @@ export function AddRecipe() {
       setDraft(found[0]);
       setStage('edit');
     } else if (found.length) {
-      setBulk(found.map((r) => ({ recipe: r, batch: guessBatch(r.servings), include: true })));
-      setStage('bulk');
+      showBulk(found);
     }
+  };
+
+  const showBulk = (found: ImportedRecipe[]) => {
+    setBulk(found.map((r) => ({ recipe: r, batch: suggestBatch(r).batch, include: true })));
+    setStage('bulk');
   };
 
   const saveBulk = () => {
@@ -139,6 +145,15 @@ export function AddRecipe() {
 
       {stage === 'choose' && (
         <div className="stack">
+          <button className="option" onClick={() => setStage('scan')}>
+            <span className="ico">
+              <BookOpen size={22} />
+            </span>
+            <div>
+              <strong>Aus einem Kochbuch</strong>
+              <span>Seite mit der Kamera scannen oder ein Foto auswählen</span>
+            </div>
+          </button>
           <button className="option" onClick={() => setStage('link')}>
             <span className="ico">
               <Link2 size={22} />
@@ -182,6 +197,17 @@ export function AddRecipe() {
             </div>
           </button>
         </div>
+      )}
+
+      {stage === 'scan' && (
+        <ScanRecipe
+          onDone={(r) => {
+            setDraft(r);
+            setStage('edit');
+          }}
+          onAll={showBulk}
+          onText={() => setStage('text')}
+        />
       )}
 
       {stage === 'link' && (
